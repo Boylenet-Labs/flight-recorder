@@ -21,6 +21,11 @@ Pure Python stdlib (`dependencies = []`, Python `>=3.11`) forensic flight record
 4. **Incident Diff Engine (`diff.py`)**
    - Compares any two incident/canary windows across peak temperature delta (fleet + per-host), fan RPM response delta, peak RAPL PSYS delta, kill latency delta, UPS cross-correlation lag delta, and anomaly state transitions (`REGRESSION` / `IMPROVEMENT` / `MIXED` / `EQUIVALENT`).
 
+5. **Tamper-Evident Hash-Chain Audit Trail Verifier & Outrigger Relay Event Recorder (`audit_chain.py`)**
+   - Append-only, domain-separated SHA-256 linked JSONL event streams covering the Outrigger relay lifecycle (`order`, `ack`, `progress`, `draft_pr`, `validation_receipt`, `correction`, `closure`).
+   - Deterministic verification detects insertion, deletion, tail truncation (with pinned head hash/count/closure), reordering, field mutation, cross-stream splicing, duplicate JSON keys, framing corruption, invalid `ref_event_id` links, post-closure appends, and stale fencing epochs.
+   - Strict fail-closed OPSEC and secret-hygiene rejection (reusing `schema.scan_text_for_opsec()` plus Bearer/Basic/Cookie/JWT/webhook/inline-credential/provider-prefix, URL-decoded, and bounded Base64 checks) without echoing secret values, and runtime validation free of `assert` (`python3 -O` safe).
+
 ## Quick Usage
 
 ```bash
@@ -35,6 +40,13 @@ PYTHONPATH=src python3 -m bd_flight_recorder render-html fixtures/q74_20261225T0
 
 # Compare healthy Q71 c=16 baseline (5600 RPM) against Q74 thermal trip (1680 RPM PWM lock)
 PYTHONPATH=src python3 -m bd_flight_recorder diff fixtures/q71_20261225T0129Z_baseline.json fixtures/q74_20261225T0522Z_replay.json
+
+# Append and deterministically verify a tamper-evident Outrigger relay JSONL audit chain
+PYTHONPATH=src python3 -m bd_flight_recorder audit-record relay.jsonl \
+  --stream-id outrigger-demo-01 --event-type order --actor coordinator \
+  --fencing-epoch 1 --payload '{"task_id":"task-01"}'
+PYTHONPATH=src python3 -m bd_flight_recorder audit-verify relay.jsonl \
+  --stream-id outrigger-demo-01 --min-epoch 1
 ```
 
 ## Included Sanitized Fixtures

@@ -5,10 +5,21 @@ from __future__ import annotations
 import argparse
 import json
 import pathlib
+import re
 import sys
 from collections.abc import Sequence
+from typing import Final, NoReturn
 
 from .anomalies import analyze_timeline
+from .audit_chain import (
+    VALID_EVENT_TYPES,
+    AuditChainError,
+    OutriggerEventRecorder,
+    _strict_json_loads,
+    _summarize_keys_redacted,
+    format_verification_terminal,
+    verify_audit_chain_file,
+)
 from .diff import diff_reports, format_diff_terminal
 from .html_renderer import render_html_report
 from .schema import (
@@ -20,13 +31,63 @@ from .schema import (
 from .terminal import render_terminal_report, report_to_json_dict
 from .timeline import align_bundle
 
+_SAFE_ARGPARSE_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
+    re.compile(r"^the following arguments are required: [A-Za-z0-9_, /-]+$"),
+    re.compile(r"^argument --[a-z0-9-]+: expected [a-z0-9_ -]+$"),
+    re.compile(r"^argument --[a-z0-9-]+: not allowed with argument --[a-z0-9-]+$"),
+)
+_ARGPARSE_CHOICE_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(argument --[a-z0-9-]+): invalid choice:.*(\(choose from [A-Za-z0-9_, ']+\))$"
+)
+_ARGPARSE_INVALID_VAL_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(argument --[a-z0-9-]+): (invalid [a-z0-9_ -]+ value):"
+)
+_ARGPARSE_IGNORED_ARG_RE: Final[re.Pattern[str]] = re.compile(
+    r"^(argument --[a-z0-9-]+): ignored explicit argument\b"
+)
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+
+def _sanitize_argparse_error(message: str) -> str:
+    """Return an argparse error summary that never echoes raw user-supplied values."""
+    for pat in _SAFE_ARGPARSE_PATTERNS:
+        if pat.match(message):
+            return message
+    m_choice = _ARGPARSE_CHOICE_RE.match(message)
+    if m_choice is not None:
+        return f"{m_choice.group(1)}: invalid choice {m_choice.group(2)}"
+    m_val = _ARGPARSE_INVALID_VAL_RE.match(message)
+    if m_val is not None:
+        return f"{m_val.group(1)}: {m_val.group(2)} (redacted)"
+    m_ign = _ARGPARSE_IGNORED_ARG_RE.match(message)
+    if m_ign is not None:
+        return f"{m_ign.group(1)}: ignored explicit argument (redacted)"
+    if message.startswith("unrecognized arguments:"):
+        return "unrecognized arguments (redacted)"
+    if message.startswith("ambiguous option:"):
+        return "ambiguous option (redacted)"
+    return "invalid command-line arguments (redacted)"
+
+
+class _RedactingArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser subclass that redacts raw CLI values when enabled."""
+
+    _redact_errors: bool = False
+
+    def error(self, message: str) -> NoReturn:
+        if self._redact_errors:
+            message = _sanitize_argparse_error(message)
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {message}\n")
+
+
+def _build_parser() -> _RedactingArgumentParser:
+    parser = _RedactingArgumentParser(
         prog="bd-flight-recorder",
         description="Boylenet Flight Recorder & Causal Timeline Reconstructor (pure stdlib).",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(
+        dest="command", required=True, parser_class=_RedactingArgumentParser
+    )
 
     # inspect
     p_ins = sub.add_parser(
@@ -119,11 +180,100 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Enforce Rule 116 / OPSEC hygiene gate.",
     )
+
+    # audit-record
+    p_arec = sub.add_parser(
+        "audit-record",
+        help="Append a tamper-evident Outrigger relay event to a SHA-256 hash-chained JSONL file.",
+    )
+    p_arec._redact_errors = True
+    p_arec.add_argument("path", type=pathlib.Path, help="Path to JSONL audit chain file.")
+    p_arec.add_argument("--stream-id", required=True, help="Stable audit stream identifier.")
+    p_arec.add_argument(
+        "--event-type",
+        required=True,
+        choices=VALID_EVENT_TYPES,
+        help="Outrigger relay event type.",
+    )
+    p_arec.add_argument("--actor", required=True, help="Pseudonymous actor/role identifier.")
+    p_arec.add_argument(
+        "--fencing-epoch",
+        required=True,
+        type=int,
+        help="Non-negative monotonic fencing epoch (>= active chain epoch).",
+    )
+    p_arec.add_argument("--event-id", help="Optional explicit event identifier.")
+    p_arec.add_argument("--timestamp", help="Optional ISO-8601 UTC timestamp string.")
+    p_arec.add_argument(
+        "--ref-event-id",
+        help="Prior event_id referenced by this event (required for correction).",
+    )
+    payload_grp = p_arec.add_mutually_exclusive_group()
+    payload_grp.add_argument("--payload", help="JSON object payload string.")
+    payload_grp.add_argument(
+        "--payload-file", type=pathlib.Path, help="Path to JSON object payload file."
+    )
+    p_arec.add_argument(
+        "--allow-after-closure",
+        action="store_true",
+        help="Permit appending after a closure event.",
+    )
+    p_arec.add_argument(
+        "--enforce-monotonic-timestamps",
+        action="store_true",
+        help="Reject timestamps earlier than the prior event.",
+    )
+    p_arec.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit appended event envelope as JSON.",
+    )
+
+    # audit-verify
+    p_aver = sub.add_parser(
+        "audit-verify",
+        help="Deterministically verify a SHA-256 hash-chained Outrigger relay JSONL audit stream.",
+    )
+    p_aver._redact_errors = True
+    p_aver.add_argument("path", type=pathlib.Path, help="Path to JSONL audit chain file.")
+    p_aver.add_argument("--stream-id", help="Expected stream_id across all events.")
+    p_aver.add_argument("--expected-head-hash", help="Expected 64-hex SHA-256 head event hash.")
+    p_aver.add_argument("--expected-count", type=int, help="Expected total event count.")
+    p_aver.add_argument(
+        "--min-epoch", type=int, help="Required minimum head fencing epoch."
+    )
+    p_aver.add_argument(
+        "--require-closure",
+        action="store_true",
+        help="Fail verification if no closure event is present.",
+    )
+    p_aver.add_argument(
+        "--no-allow-empty",
+        action="store_true",
+        help="Fail verification if the stream contains zero events.",
+    )
+    p_aver.add_argument(
+        "--allow-after-closure",
+        action="store_true",
+        help="Permit events recorded after a closure event.",
+    )
+    p_aver.add_argument(
+        "--enforce-monotonic-timestamps",
+        action="store_true",
+        help="Fail verification if any event timestamp precedes an earlier event.",
+    )
+    p_aver.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON verification report.",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
+    raw_args = list(sys.argv[1:] if argv is None else argv)
+    parser._redact_errors = bool(raw_args) and raw_args[0] in {"audit-record", "audit-verify"}
     args = parser.parse_args(argv)
 
     try:
@@ -192,7 +342,78 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return 1
             return 0
 
+        if args.command == "audit-record":
+            payload_obj: dict[str, object] = {}
+            raw_payload_text: str | None = None
+            payload_flag = "--payload"
+            if args.payload is not None:
+                raw_payload_text = args.payload
+            elif args.payload_file is not None:
+                try:
+                    raw_payload_text = args.payload_file.read_text(encoding="utf-8")
+                except OSError as exc:
+                    reason = exc.strerror or type(exc).__name__
+                    raise AuditChainError(
+                        f"--payload-file: unable to read file ({reason})"
+                    ) from None
+                payload_flag = "--payload-file"
+            if raw_payload_text is not None:
+                parsed_payload, dup_keys = _strict_json_loads(raw_payload_text)
+                if dup_keys:
+                    raise AuditChainError(
+                        f"{payload_flag} contains duplicate JSON key(s) "
+                        f"({_summarize_keys_redacted(dup_keys)})"
+                    )
+                if not isinstance(parsed_payload, dict):
+                    raise AuditChainError(f"{payload_flag} must decode to a JSON object")
+                payload_obj = parsed_payload
+            recorder = OutriggerEventRecorder(
+                args.path,
+                stream_id=args.stream_id,
+                allow_after_closure=args.allow_after_closure,
+                enforce_monotonic_timestamps=args.enforce_monotonic_timestamps,
+                check_opsec=True,
+            )
+            event = recorder.append(
+                event_type=args.event_type,
+                actor=args.actor,
+                fencing_epoch=args.fencing_epoch,
+                payload=payload_obj,
+                event_id=args.event_id,
+                timestamp_utc=args.timestamp,
+                ref_event_id=args.ref_event_id,
+            )
+            if args.json:
+                print(json.dumps(event.to_dict(), indent=2, sort_keys=True, allow_nan=False))
+            else:
+                print(
+                    f"APPENDED: stream_id={event.stream_id} seq={event.seq} "
+                    f"type={event.event_type} epoch={event.fencing_epoch} "
+                    f"event_id={event.event_id} event_hash={event.event_hash}"
+                )
+            return 0
+
+        if args.command == "audit-verify":
+            audit_result = verify_audit_chain_file(
+                args.path,
+                expected_stream_id=args.stream_id,
+                expected_head_hash=args.expected_head_hash,
+                expected_count=args.expected_count,
+                min_fencing_epoch=args.min_epoch,
+                require_closure=args.require_closure,
+                allow_empty=not args.no_allow_empty,
+                allow_after_closure=args.allow_after_closure,
+                enforce_monotonic_timestamps=args.enforce_monotonic_timestamps,
+                check_opsec=True,
+            )
+            if args.json:
+                print(json.dumps(audit_result.to_dict(), indent=2, allow_nan=False))
+            else:
+                print(format_verification_terminal(audit_result), end="")
+            return 0 if audit_result.valid else 1
+
     except (
+        AuditChainError,
         BundleValidationError,
         OpsecViolationError,
         OSError,

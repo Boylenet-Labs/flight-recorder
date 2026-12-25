@@ -54,14 +54,14 @@ _FORBIDDEN_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     ("user_home_path", re.compile(r"(?i)(?<![A-Za-z0-9_])/(?:home|Users)/[A-Za-z0-9._-]+")),
     ("root_home_path", re.compile(r"(?<![A-Za-z0-9_])/[r]oot/(?:[A-Za-z0-9._-]+)?")),
     ("windows_user_path", re.compile(r"(?i)[A-Z]:\\Users\\[A-Za-z0-9._-]+")),
-    ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    ("email_address", re.compile(r"[A-Za-z0-9._%+-]@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
     (
         "mac_address",
         re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])"),
     ),
     (
         "internal_dns_suffix",
-        re.compile(r"(?i)\b[a-z0-9-]+\.(?:local|lan|home\.arpa|internal|corp)\b"),
+        re.compile(r"(?i)(?<![a-z0-9-])[a-z0-9-]+\.(?:local|lan|home\.arpa|internal|corp)\b"),
     ),
     (
         "private_key_header",
