@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>Boylenet Flight Recorder — q74_20261225T0522Z</title>
+<style>
+:root {
+  --bg: #070b14;
+  --panel: #0e1626;
+  --panel-alt: #121d32;
+  --border: #22324d;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --crit: #ff4d6d;
+  --high: #fb923c;
+  --warn: #fbbf24;
+  --ok: #34d399;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+.muted { color: var(--muted); }
+.small { font-size: 0.84rem; }
+.ok-text { color: var(--ok); }
+.container { max-width: 1220px; margin: 0 auto; padding: 20px 18px 48px; }
+header {
+  background: linear-gradient(135deg, #0d172a 0%, #13213c 100%);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 22px;
+  margin-bottom: 16px;
+}
+.eyebrow {
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 700;
+}
+h1 { margin: 4px 0 6px; font-size: 1.45rem; }
+h2 { margin: 22px 0 10px; font-size: 1.08rem; letter-spacing: 0.03em; color: #cbd5e1; border-bottom: 1px solid var(--border); padding-bottom: 5px; }
+h3, h4 { margin: 6px 0; }
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.kpi {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.kpi-label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.kpi-val { font-size: 1.32rem; font-weight: 700; margin: 3px 0; }
+.kpi-sub { font-size: 0.79rem; color: var(--muted); }
+.kpi-crit { border-left: 3px solid var(--crit); }
+.kpi-high { border-left: 3px solid var(--high); }
+.kpi-ok { border-left: 3px solid var(--ok); }
+
+.scrubber-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(11, 18, 32, 0.96);
+  border: 1px solid #2c4166;
+  border-radius: 9px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  backdrop-filter: blur(6px);
+}
+.scrubber-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+button {
+  background: #172540;
+  color: var(--text);
+  border: 1px solid #2e4369;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+button:hover { background: #213457; border-color: var(--accent); }
+input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--accent); }
+
+.hud-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  gap: 8px;
+}
+.hud-cell {
+  background: #090f1d;
+  border: 1px solid #1c2a42;
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.hud-k { font-size: 0.71rem; text-transform: uppercase; color: var(--muted); }
+.hud-v { font-size: 0.95rem; font-weight: 600; }
+.state-pill {
+  display: inline-block;
+  font-size: 0.67rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 5px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.st-measured { background: #064e3b; color: #6ee7b7; }
+.st-estimated { background: #1e3a5f; color: #7dd3fc; }
+.st-inferred { background: #5c3d0e; color: #fcd34d; }
+.st-interpolated, .st-held { background: #2a2852; color: #c4b5fd; }
+.st-missing { background: #4c1d24; color: #fda4af; }
+.st-quarantined { background: #5c3d0e; color: #fb923c; }
+
+.legend-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  margin-bottom: 12px;
+}
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.chip.active { background: #1e3a5f; border-color: var(--accent); }
+.swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+.track-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px 6px;
+  margin-bottom: 10px;
+}
+.track-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+  font-size: 0.86rem;
+}
+.track-svg { display: block; width: 100%; height: auto; }
+.dimmed { opacity: 0.14; }
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 10px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.causal-card, .anom-card { cursor: pointer; transition: border-color 0.15s; }
+.causal-card:hover, .anom-card:hover { border-color: var(--accent); }
+.sev-critical { border-left: 3px solid var(--crit); }
+.sev-high { border-left: 3px solid var(--high); }
+.sev-warning { border-left: 3px solid var(--warn); }
+.sev-info { border-left: 3px solid var(--accent); }
+.card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 0.78rem; }
+.badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.sev-bg-critical { background: #581224; color: #ff8fa3; }
+.sev-bg-high { background: #52290e; color: #fdba74; }
+.sev-bg-warning { background: #4f3a0a; color: #fde047; }
+.sev-bg-info { background: #10324a; color: #7dd3fc; }
+.card ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.84rem; color: #cbd5e1; }
+
+table { width: 100%; border-collapse: collapse; font-size: 0.83rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid #1b2840; vertical-align: top; }
+th { background: var(--panel-alt); color: #cbd5e1; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.05em; }
+.ev-row { cursor: pointer; }
+.ev-row:hover { background: #16243d; }
+.ev-row.active-ev { background: #1d3154; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="eyebrow">Boylenet Flight Recorder · Offline Zero-Network Causal Timeline Reconstructor</div>
+    <h1>Q74-48 Thermal Recontainment — Manual PWM Lock, CP1500 Lag &amp; 15.045s Kill SLA Breach</h1>
+    <div class="mono small muted">
+      Incident: q74_20261225T0522Z &nbsp;|&nbsp;
+      Window: 2026-12-25T05:21:25Z &rarr; 2026-12-25T05:25:15Z (230s @ 1s grid) &nbsp;|&nbsp;
+      Schema: boylenet.flight_recorder.bundle.v1
+    </div>
+    <p class="small" style="margin:8px 0 0">Sanitized replay of the 2026-12-25T05:22:32Z Q74-48 thermal trip on 8 QBM1250 hosts during PR #996&#x27;s 16-shard mono-ci burst. All 8 QBMs were locked in manual PWM (pwm1_enable=1, pwm1=128, 1666-1694 RPM flat) following FanCtrlOvrd=Disabled rollout; bm-qbm01 reached 90.0°C (+12 PROCHOT), bm-qbm02 86.0°C, and node17 85.0°C (89.0°C in Prom) while CP1500 HID lagged +36..91s and guard recontainment took 15.045s vs 2.0s SLA (clean_f1_zero=True). Missing Prometheus tail after 05:24:00Z and uninstrumented UPS channels are marked explicitly rather than synthesized.</p>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi kpi-crit">
+      <div class="kpi-label">Peak CPU Temp</div>
+      <div class="kpi-val mono">90.0°C</div>
+      <div class="kpi-sub">Host: bm-qbm01 (limit 85.0°C)</div>
+    </div>
+    <div class="kpi kpi-crit">
+      <div class="kpi-label">Fleet Mean Fan RPM</div>
+      <div class="kpi-val mono">1682 RPM</div>
+      <div class="kpi-sub">PWM Locks: 8 host(s)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Peak QBM RAPL PSYS</div>
+      <div class="kpi-val mono">827.9 W</div>
+      <div class="kpi-sub">+615.5 W burst</div>
+    </div>
+    <div class="kpi kpi-crit">
+      <div class="kpi-label">Guard Kill Latency</div>
+      <div class="kpi-val mono">15.045s</div>
+      <div class="kpi-sub">SLA 2.0s (7.52x BREACH)</div>
+    </div>
+    <div class="kpi kpi-high">
+      <div class="kpi-label">UPS Cross-Corr Lag</div>
+      <div class="kpi-val mono" style="font-size:1.05rem">apc_1500: +0s / cyberpower_1500: +91s</div>
+      <div class="kpi-sub">vs fast RAPL PSYS burst</div>
+    </div>
+    <div class="kpi kpi-crit">
+      <div class="kpi-label">Anomalies Detected</div>
+      <div class="kpi-val mono">24</div>
+      <div class="kpi-sub">CRIT 9 · HIGH 11 · WARN 4</div>
+    </div>
+  </section>
+
+  <section class="scrubber-bar" aria-label="Master Time Scrubber">
+    <div class="scrubber-controls">
+      <button type="button" id="btn-play">Play</button>
+      <button type="button" id="btn-prev">-1s</button>
+      <button type="button" id="btn-next">+1s</button>
+      <input type="range" id="time-slider" min="0" max="230" value="0" aria-label="Timeline second scrubber">
+      <button type="button" id="btn-jump-psys">Peak PSYS</button>
+      <button type="button" id="btn-jump-temp">Peak Temp</button>
+      <button type="button" id="btn-jump-kill">Kill Event</button>
+      <span class="mono" id="hud-clock" style="min-width:140px;text-align:right;font-weight:700">05:21:25 (t+0s)</span>
+    </div>
+    <div class="hud-grid">
+      <div class="hud-cell"><div class="hud-k">Fleet Max Temp</div><div class="hud-v mono" id="hud-temp">--</div></div>
+      <div class="hud-cell"><div class="hud-k">Fleet Mean RPM</div><div class="hud-v mono" id="hud-rpm">--</div></div>
+      <div class="hud-cell"><div class="hud-k">QBM RAPL PSYS / PKG</div><div class="hud-v mono" id="hud-rapl">--</div></div>
+      <div class="hud-cell"><div class="hud-k">UPS Power</div><div class="hud-v mono" id="hud-ups">--</div></div>
+      <div class="hud-cell"><div class="hud-k">Active Runner Jobs</div><div class="hud-v mono" id="hud-jobs">--</div></div>
+      <div class="hud-cell"><div class="hud-k">Events @ Cursor</div><div class="hud-v small" id="hud-event">None</div></div>
+    </div>
+  </section>
+
+  <div class="legend-strip">
+    <strong>Sample Provenance Glyphs:</strong>
+    <span>&#9679; Solid dot = <strong>Measured</strong> raw sample</span>
+    <span>&#9675; Ring dot = <strong>Estimated</strong> (e.g. UPS load% &times; nominal W)</span>
+    <span>&#9670; Diamond = <strong>Guard Probe / Inferred</strong> timestamp</span>
+    <span>&#9476;&#9476; Dashed line = <strong>Interpolated</strong> (bounded cadence bridge)</span>
+    <span>&#9618; Hatched band = <strong>Missing</strong> (never zero-filled)</span>
+  </div>
+
+  <div class="chip-row" aria-label="Host trace highlight filter">
+    <button type="button" class="chip active" data-host-filter="ALL">All Hosts</button><button type="button" class="chip" data-host-filter="bm-qbm01"><span class="swatch" style="background:#ff5c77"></span>bm-qbm01 (90.0°C)</button><button type="button" class="chip" data-host-filter="bm-qbm02"><span class="swatch" style="background:#ff9f43"></span>bm-qbm02 (86.0°C)</button><button type="button" class="chip" data-host-filter="bm-qbm03"><span class="swatch" style="background:#ffd166"></span>bm-qbm03 (83.0°C)</button><button type="button" class="chip" data-host-filter="node15"><span class="swatch" style="background:#4cc9f0"></span>node15 (77.0°C)</button><button type="button" class="chip" data-host-filter="node17"><span class="swatch" style="background:#f72585"></span>node17 (89.0°C)</button><button type="button" class="chip" data-host-filter="node3"><span class="swatch" style="background:#80ed99"></span>node3 (83.0°C)</button><button type="button" class="chip" data-host-filter="node5"><span class="swatch" style="background:#a78bfa"></span>node5 (82.0°C)</button><button type="button" class="chip" data-host-filter="node6"><span class="swatch" style="background:#38bdf8"></span>node6 (85.0°C)</button>
+  </div>
+
+  <section class="track-panel">
+    <div class="track-head"><strong>Track 1 · QBM CPU Temperature (°C) &amp; Guard Probe Overlays</strong><span class="muted small">Solid dots = Prometheus 15s · Diamonds = Guard SSH probes · Gray dashed = Frozen sentinel</span></div>
+    <svg class="track-svg" data-track="0" viewBox="0 0 1040 220" width="100%" role="img" aria-label="QBM CPU Temperatures">
+<defs><pattern id="miss-pat-0" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>
+<rect x="74" y="22" width="940" height="172" fill="#0c1220" stroke="#22304a" stroke-width="1" rx="3"/>
+<line x1="74" y1="194.0" x2="1014" y2="194.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="197.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">38°C</text>
+<line x1="74" y1="151.0" x2="1014" y2="151.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="154.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">52°C</text>
+<line x1="74" y1="108.0" x2="1014" y2="108.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="111.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">67°C</text>
+<line x1="74" y1="65.0" x2="1014" y2="65.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="68.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">82°C</text>
+<line x1="74" y1="22.0" x2="1014" y2="22.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="25.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">96°C</text>
+<line x1="74.0" y1="22" x2="74.0" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="74.0" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:25</text>
+<line x1="208.9" y1="22" x2="208.9" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="208.9" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:58</text>
+<line x1="343.7" y1="22" x2="343.7" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="343.7" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:22:31</text>
+<line x1="478.6" y1="22" x2="478.6" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="478.6" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:04</text>
+<line x1="609.4" y1="22" x2="609.4" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="609.4" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:36</text>
+<line x1="744.3" y1="22" x2="744.3" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="744.3" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:09</text>
+<line x1="879.1" y1="22" x2="879.1" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="879.1" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:42</text>
+<line x1="1014.0" y1="22" x2="1014.0" y2="194" stroke="#172236" stroke-width="1"/>
+<text x="1014.0" y="209" fill="#7f95b2" font-size="10" text-anchor="middle">05:25:15</text>
+<rect x="74.0" y="22" width="16.3" height="172" fill="url(#miss-pat-0)" opacity="0.55" pointer-events="none"/>
+<rect x="711.6" y="22" width="302.4" height="172" fill="url(#miss-pat-0)" opacity="0.55" pointer-events="none"/>
+<rect class="scrub-hit" data-track="0" x="74" y="22" width="940" height="172" fill="transparent" style="cursor:crosshair"/>
+<line x1="74" y1="54.6" x2="1014" y2="54.6" stroke="#ff4d6d" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1010" y="49.6" fill="#ff758f" font-size="10.5" font-weight="600" text-anchor="end">HARD TRIP LIMIT 85.0°C</text>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="94.4,167.3 278.3,167.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="278.3,167.3 462.3,167.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="462.3,167.3 707.5,167.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="94.4,176.2 278.3,176.2"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="278.3,176.2 462.3,176.2"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="462.3,176.2 707.5,176.2"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="94.4,170.3 278.3,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="278.3,170.3 462.3,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="462.3,170.3 707.5,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="94.4,170.3 278.3,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="278.3,170.3 462.3,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="462.3,170.3 707.5,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="94.4,170.3 278.3,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="278.3,170.3 462.3,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="462.3,170.3 707.5,170.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="94.4,167.3 278.3,167.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="278.3,167.3 462.3,167.3"/>
+<polyline fill="none" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="462.3,167.3 707.5,167.3"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="94.4,122.8 155.7,119.9"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="155.7,119.9 217.0,122.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="217.0,122.8 278.3,51.7"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="278.3,51.7 339.7,69.4"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="339.7,69.4 401.0,105.0"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="401.0,105.0 462.3,96.1"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="462.3,96.1 523.6,90.2"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="523.6,90.2 584.9,116.9"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="584.9,116.9 646.2,119.9"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="646.2,119.9 707.5,119.9"/>
+<circle cx="94.4" cy="122.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="155.7" cy="119.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="217.0" cy="122.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="278.3" cy="51.7" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="339.7" cy="69.4" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="401.0" cy="105.0" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="462.3" cy="96.1" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="523.6" cy="90.2" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="584.9" cy="116.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="646.2" cy="119.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="707.5" cy="119.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<polygon points="213.0,52.4 218.2,57.6 213.0,62.8 207.8,57.6" fill="#ff5c77" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="bm-qbm01"><title>bm-qbm01 q74_guard_ssh_probe (measured): 84.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polygon points="282.4,34.6 287.6,39.8 282.4,45.0 277.2,39.8" fill="#fbbf24" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="bm-qbm01"><title>bm-qbm01 q74_recontainment_receipt (inferred): 90.0°C @ 2026-12-25T05:22:16Z</title></polygon>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="94.4,131.7 155.7,125.8"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="155.7,125.8 217.0,131.7"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="217.0,131.7 278.3,60.6"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="278.3,60.6 339.7,60.6"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="339.7,60.6 401.0,111.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="401.0,111.0 462.3,122.8"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="462.3,122.8 523.6,122.8"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="523.6,122.8 584.9,111.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="584.9,111.0 646.2,125.8"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="646.2,125.8 707.5,128.8"/>
+<circle cx="94.4" cy="131.7" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="155.7" cy="125.8" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="217.0" cy="131.7" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="278.3" cy="60.6" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="339.7" cy="60.6" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="401.0" cy="111.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="462.3" cy="122.8" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="523.6" cy="122.8" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="584.9" cy="111.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="646.2" cy="125.8" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="707.5" cy="128.8" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<polygon points="213.0,58.3 218.2,63.5 213.0,68.7 207.8,63.5" fill="#ff9f43" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="bm-qbm02"><title>bm-qbm02 q74_guard_ssh_probe (measured): 82.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polygon points="282.4,46.5 287.6,51.7 282.4,56.9 277.2,51.7" fill="#fbbf24" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="bm-qbm02"><title>bm-qbm02 q74_recontainment_receipt (inferred): 86.0°C @ 2026-12-25T05:22:16Z</title></polygon>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="94.4,128.8 155.7,128.8"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="155.7,128.8 217.0,128.8"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="217.0,128.8 278.3,81.3"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="278.3,81.3 339.7,60.6"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="339.7,60.6 401.0,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="401.0,99.1 462.3,119.9"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="462.3,119.9 523.6,119.9"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="523.6,119.9 584.9,119.9"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="584.9,119.9 646.2,125.8"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="646.2,125.8 707.5,125.8"/>
+<circle cx="94.4" cy="128.8" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="155.7" cy="128.8" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="217.0" cy="128.8" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="278.3" cy="81.3" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="339.7" cy="60.6" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="401.0" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="462.3" cy="119.9" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="523.6" cy="119.9" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="584.9" cy="119.9" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="646.2" cy="125.8" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="707.5" cy="125.8" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<polygon points="213.0,82.0 218.2,87.2 213.0,92.4 207.8,87.2" fill="#ffd166" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="bm-qbm03"><title>bm-qbm03 q74_guard_ssh_probe (measured): 74.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="94.4,131.7 155.7,134.7"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="155.7,134.7 217.0,131.7"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="217.0,131.7 278.3,99.1"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="278.3,99.1 339.7,78.3"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="339.7,78.3 401.0,116.9"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="401.0,116.9 462.3,125.8"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="462.3,125.8 523.6,131.7"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="523.6,131.7 584.9,125.8"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="584.9,125.8 646.2,131.7"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="646.2,131.7 707.5,131.7"/>
+<circle cx="94.4" cy="131.7" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="155.7" cy="134.7" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="217.0" cy="131.7" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="278.3" cy="99.1" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="339.7" cy="78.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="401.0" cy="116.9" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="462.3" cy="125.8" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="523.6" cy="131.7" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="584.9" cy="125.8" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="646.2" cy="131.7" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="707.5" cy="131.7" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<polygon points="213.0,96.9 218.2,102.1 213.0,107.3 207.8,102.1" fill="#4cc9f0" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="node15"><title>node15 q74_guard_ssh_probe (measured): 69.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="94.4,128.8 155.7,128.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="155.7,128.8 217.0,128.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="217.0,128.8 278.3,66.5"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="278.3,66.5 339.7,42.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="339.7,42.8 401.0,111.0"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="401.0,111.0 462.3,125.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="462.3,125.8 523.6,128.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="523.6,128.8 584.9,122.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="584.9,122.8 646.2,122.8"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="646.2,122.8 707.5,128.8"/>
+<circle cx="94.4" cy="128.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="155.7" cy="128.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="217.0" cy="128.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="278.3" cy="66.5" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="339.7" cy="42.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="401.0" cy="111.0" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="462.3" cy="125.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="523.6" cy="128.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="584.9" cy="122.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="646.2" cy="122.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="707.5" cy="128.8" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<polygon points="213.0,64.2 218.2,69.4 213.0,74.6 207.8,69.4" fill="#f72585" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="node17"><title>node17 q74_guard_ssh_probe (measured): 80.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polygon points="282.4,49.4 287.6,54.6 282.4,59.8 277.2,54.6" fill="#fbbf24" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="node17"><title>node17 q74_recontainment_receipt (inferred): 85.0°C @ 2026-12-25T05:22:16Z</title></polygon>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="94.4,134.7 155.7,134.7"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="155.7,134.7 217.0,134.7"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="217.0,134.7 278.3,63.5"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="278.3,63.5 339.7,60.6"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="339.7,60.6 401.0,113.9"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="401.0,113.9 462.3,111.0"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="462.3,111.0 523.6,122.8"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="523.6,122.8 584.9,125.8"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="584.9,125.8 646.2,119.9"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="646.2,119.9 707.5,128.8"/>
+<circle cx="94.4" cy="134.7" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="155.7" cy="134.7" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="217.0" cy="134.7" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="278.3" cy="63.5" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="339.7" cy="60.6" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="401.0" cy="113.9" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="462.3" cy="111.0" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="523.6" cy="122.8" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="584.9" cy="125.8" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="646.2" cy="119.9" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="707.5" cy="128.8" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<polygon points="213.0,67.2 218.2,72.4 213.0,77.6 207.8,72.4" fill="#80ed99" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="node3"><title>node3 q74_guard_ssh_probe (measured): 79.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="94.4,119.9 155.7,125.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="155.7,125.8 217.0,116.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="217.0,116.9 278.3,69.4"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="278.3,69.4 339.7,63.5"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="339.7,63.5 401.0,105.0"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="401.0,105.0 462.3,122.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="462.3,122.8 523.6,116.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="523.6,116.9 584.9,119.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="584.9,119.9 646.2,113.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="646.2,113.9 707.5,105.0"/>
+<circle cx="94.4" cy="119.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="155.7" cy="125.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="217.0" cy="116.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="278.3" cy="69.4" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="339.7" cy="63.5" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="401.0" cy="105.0" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="462.3" cy="122.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="523.6" cy="116.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="584.9" cy="119.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="646.2" cy="113.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="707.5" cy="105.0" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<polygon points="213.0,108.7 218.2,113.9 213.0,119.1 207.8,113.9" fill="#a78bfa" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="node5"><title>node5 q74_guard_ssh_probe (measured): 65.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="94.4,119.9 155.7,119.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="155.7,119.9 217.0,119.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="217.0,119.9 278.3,54.6"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="278.3,54.6 339.7,63.5"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="339.7,63.5 401.0,108.0"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="401.0,108.0 462.3,105.0"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="462.3,105.0 523.6,119.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="523.6,119.9 584.9,119.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="584.9,119.9 646.2,119.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="646.2,119.9 707.5,116.9"/>
+<circle cx="94.4" cy="119.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="155.7" cy="119.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="217.0" cy="119.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="278.3" cy="54.6" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="339.7" cy="63.5" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="401.0" cy="108.0" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="462.3" cy="105.0" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="523.6" cy="119.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="584.9" cy="119.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="646.2" cy="119.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="707.5" cy="116.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<polygon points="213.0,61.3 218.2,66.5 213.0,71.7 207.8,66.5" fill="#38bdf8" stroke="#ffffff" stroke-width="1.1" class="host-trace" data-host="node6"><title>node6 q74_guard_ssh_probe (measured): 81.0°C @ 2026-12-25T05:21:59Z</title></polygon>
+<line x1="184.3" y1="22" x2="184.3" y2="194" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="27" pointer-events="none"/>
+<circle cx="184.3" cy="27" r="4.5" fill="#38bdf8" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="27" style="cursor:pointer"><title>2026-12-25T05:21:52Z — PR #996 mono-ci 16-shard burst started</title></circle>
+<line x1="213.0" y1="22" x2="213.0" y2="194" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="34" pointer-events="none"/>
+<circle cx="213.0" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="34" style="cursor:pointer"><title>2026-12-25T05:21:59Z — Last healthy guard heartbeat (bm-qbm01=84.0°C, 1°C under limit)</title></circle>
+<line x1="270.2" y1="22" x2="270.2" y2="194" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="48" pointer-events="none"/>
+<circle cx="270.2" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="48" style="cursor:pointer"><title>2026-12-25T05:22:13Z — QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W</title></circle>
+<line x1="282.4" y1="22" x2="282.4" y2="194" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="51" pointer-events="none"/>
+<circle cx="282.4" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="51" style="cursor:pointer"><title>2026-12-25T05:22:16Z — Triple &gt;=85°C thermal breach triggered recontainment</title></circle>
+<line x1="347.8" y1="22" x2="347.8" y2="194" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="67" pointer-events="none"/>
+<circle cx="347.8" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="67" style="cursor:pointer"><title>2026-12-25T05:22:32Z — Recontainment complete: 48 -&gt; 0 runners (kill_internal_s=15.045s, status=3)</title></circle>
+<line x1="417.3" y1="22" x2="417.3" y2="194" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="84" pointer-events="none"/>
+<circle cx="417.3" cy="27" r="4.5" fill="#fb923c" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="84" style="cursor:pointer"><title>2026-12-25T05:22:49Z — CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak</title></circle>
+<line x1="1005.8" y1="22" x2="1005.8" y2="194" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="228" pointer-events="none"/>
+<circle cx="1005.8" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="228" style="cursor:pointer"><title>2026-12-25T05:25:13Z — smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%</title></circle>
+<line id="cursor-0" x1="74" y1="22" x2="74" y2="194" stroke="#e2e8f0" stroke-width="1.4" opacity="0.9" pointer-events="none"/>
+</svg>
+  </section>
+
+  <section class="track-panel">
+    <div class="track-head"><strong>Track 2 · QBM Fan Speed (RPM) &amp; PWM Mode</strong><span class="muted small">Flat RPM during rising temperature indicates manual PWM lock (pwm1_enable=1)</span></div>
+    <svg class="track-svg" data-track="1" viewBox="0 0 1040 155" width="100%" role="img" aria-label="QBM Fan RPM">
+<defs><pattern id="miss-pat-1" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>
+<rect x="74" y="22" width="940" height="107" fill="#0c1220" stroke="#22304a" stroke-width="1" rx="3"/>
+<line x1="74" y1="129.0" x2="1014" y2="129.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="132.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">0</text>
+<line x1="74" y1="102.2" x2="1014" y2="102.2" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="105.8" fill="#8fa3bf" font-size="10.5" text-anchor="end">1500</text>
+<line x1="74" y1="75.5" x2="1014" y2="75.5" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="79.0" fill="#8fa3bf" font-size="10.5" text-anchor="end">3000</text>
+<line x1="74" y1="48.8" x2="1014" y2="48.8" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="52.2" fill="#8fa3bf" font-size="10.5" text-anchor="end">4500</text>
+<line x1="74" y1="22.0" x2="1014" y2="22.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="25.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">6000</text>
+<line x1="74.0" y1="22" x2="74.0" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="74.0" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:25</text>
+<line x1="208.9" y1="22" x2="208.9" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="208.9" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:58</text>
+<line x1="343.7" y1="22" x2="343.7" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="343.7" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:22:31</text>
+<line x1="478.6" y1="22" x2="478.6" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="478.6" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:04</text>
+<line x1="609.4" y1="22" x2="609.4" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="609.4" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:36</text>
+<line x1="744.3" y1="22" x2="744.3" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="744.3" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:09</text>
+<line x1="879.1" y1="22" x2="879.1" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="879.1" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:42</text>
+<line x1="1014.0" y1="22" x2="1014.0" y2="129" stroke="#172236" stroke-width="1"/>
+<text x="1014.0" y="144" fill="#7f95b2" font-size="10" text-anchor="middle">05:25:15</text>
+<rect x="74.0" y="22" width="16.3" height="107" fill="url(#miss-pat-1)" opacity="0.55" pointer-events="none"/>
+<rect x="711.6" y="22" width="302.4" height="107" fill="url(#miss-pat-1)" opacity="0.55" pointer-events="none"/>
+<rect class="scrub-hit" data-track="1" x="74" y="22" width="940" height="107" fill="transparent" style="cursor:crosshair"/>
+<line x1="74" y1="29.1" x2="1014" y2="29.1" stroke="#38bdf8" stroke-width="1.1" stroke-dasharray="5 4" opacity="0.65"/>
+<text x="1010" y="25.1" fill="#7dd3fc" font-size="10" text-anchor="end">Nominal Max Cooling (~5600 RPM)</text>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="94.4,98.9 155.7,98.9"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="155.7,98.9 217.0,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="217.0,98.8 278.3,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="278.3,98.8 339.7,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="339.7,98.8 401.0,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="401.0,98.8 462.3,98.9"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="462.3,98.9 523.6,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="523.6,98.8 584.9,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="584.9,98.8 646.2,98.8"/>
+<polyline fill="none" stroke="#ff5c77" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm01" points="646.2,98.8 707.5,98.8"/>
+<circle cx="94.4" cy="98.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="155.7" cy="98.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="217.0" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="278.3" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="339.7" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="401.0" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="462.3" cy="98.9" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="523.6" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="584.9" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="646.2" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<circle cx="707.5" cy="98.8" r="3.0" fill="#ff5c77" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm01"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="94.4,99.0 155.7,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="155.7,99.0 217.0,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="217.0,99.0 278.3,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="278.3,99.0 339.7,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="339.7,99.0 401.0,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="401.0,99.0 462.3,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="462.3,99.0 523.6,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="523.6,99.0 584.9,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="584.9,99.0 646.2,99.0"/>
+<polyline fill="none" stroke="#ff9f43" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm02" points="646.2,99.0 707.5,99.0"/>
+<circle cx="94.4" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="155.7" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="217.0" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="278.3" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="339.7" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="401.0" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="462.3" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="523.6" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="584.9" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="646.2" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<circle cx="707.5" cy="99.0" r="3.0" fill="#ff9f43" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm02"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="94.4,99.1 155.7,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="155.7,99.1 217.0,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="217.0,99.1 278.3,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="278.3,99.1 339.7,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="339.7,99.1 401.0,99.0"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="401.0,99.0 462.3,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="462.3,99.1 523.6,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="523.6,99.1 584.9,99.1"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="584.9,99.1 646.2,99.0"/>
+<polyline fill="none" stroke="#ffd166" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="bm-qbm03" points="646.2,99.0 707.5,99.0"/>
+<circle cx="94.4" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="155.7" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="217.0" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="278.3" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="339.7" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="401.0" cy="99.0" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="462.3" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="523.6" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="584.9" cy="99.1" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="646.2" cy="99.0" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<circle cx="707.5" cy="99.0" r="3.0" fill="#ffd166" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="bm-qbm03"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="94.4,99.3 155.7,99.3"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="155.7,99.3 217.0,99.3"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="217.0,99.3 278.3,99.3"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="278.3,99.3 339.7,99.3"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="339.7,99.3 401.0,99.2"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="401.0,99.2 462.3,99.2"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="462.3,99.2 523.6,99.2"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="523.6,99.2 584.9,99.2"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="584.9,99.2 646.2,99.3"/>
+<polyline fill="none" stroke="#4cc9f0" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node15" points="646.2,99.3 707.5,99.3"/>
+<circle cx="94.4" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="155.7" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="217.0" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="278.3" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="339.7" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="401.0" cy="99.2" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="462.3" cy="99.2" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="523.6" cy="99.2" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="584.9" cy="99.2" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="646.2" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<circle cx="707.5" cy="99.3" r="3.0" fill="#4cc9f0" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node15"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="94.4,99.2 155.7,99.2"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="155.7,99.2 217.0,99.2"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="217.0,99.2 278.3,99.2"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="278.3,99.2 339.7,99.1"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="339.7,99.1 401.0,99.1"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="401.0,99.1 462.3,99.1"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="462.3,99.1 523.6,99.1"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="523.6,99.1 584.9,99.1"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="584.9,99.1 646.2,99.1"/>
+<polyline fill="none" stroke="#f72585" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node17" points="646.2,99.1 707.5,99.1"/>
+<circle cx="94.4" cy="99.2" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="155.7" cy="99.2" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="217.0" cy="99.2" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="278.3" cy="99.2" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="339.7" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="401.0" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="462.3" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="523.6" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="584.9" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="646.2" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<circle cx="707.5" cy="99.1" r="3.0" fill="#f72585" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node17"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="94.4,99.2 155.7,99.2"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="155.7,99.2 217.0,99.2"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="217.0,99.2 278.3,99.2"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="278.3,99.2 339.7,99.2"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="339.7,99.2 401.0,99.1"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="401.0,99.1 462.3,99.1"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="462.3,99.1 523.6,99.1"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="523.6,99.1 584.9,99.2"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="584.9,99.2 646.2,99.1"/>
+<polyline fill="none" stroke="#80ed99" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node3" points="646.2,99.1 707.5,99.1"/>
+<circle cx="94.4" cy="99.2" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="155.7" cy="99.2" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="217.0" cy="99.2" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="278.3" cy="99.2" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="339.7" cy="99.2" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="401.0" cy="99.1" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="462.3" cy="99.1" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="523.6" cy="99.1" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="584.9" cy="99.2" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="646.2" cy="99.1" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<circle cx="707.5" cy="99.1" r="3.0" fill="#80ed99" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node3"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="94.4,98.9 155.7,98.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="155.7,98.9 217.0,98.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="217.0,98.9 278.3,98.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="278.3,98.9 339.7,98.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="339.7,98.9 401.0,98.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="401.0,98.8 462.3,98.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="462.3,98.8 523.6,98.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="523.6,98.8 584.9,98.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="584.9,98.9 646.2,98.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node5" points="646.2,98.8 707.5,98.8"/>
+<circle cx="94.4" cy="98.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="155.7" cy="98.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="217.0" cy="98.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="278.3" cy="98.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="339.7" cy="98.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="401.0" cy="98.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="462.3" cy="98.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="523.6" cy="98.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="584.9" cy="98.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="646.2" cy="98.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<circle cx="707.5" cy="98.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node5"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="94.4,98.9 155.7,98.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="155.7,98.9 217.0,98.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="217.0,98.9 278.3,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="278.3,98.8 339.7,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="339.7,98.8 401.0,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="401.0,98.8 462.3,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="462.3,98.8 523.6,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="523.6,98.8 584.9,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="584.9,98.8 646.2,98.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" class="host-trace" data-host="node6" points="646.2,98.8 707.5,98.8"/>
+<circle cx="94.4" cy="98.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="155.7" cy="98.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="217.0" cy="98.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="278.3" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="339.7" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="401.0" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="462.3" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="523.6" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="584.9" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="646.2" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<circle cx="707.5" cy="98.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9" class="host-trace" data-host="node6"/>
+<line x1="184.3" y1="22" x2="184.3" y2="129" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="27" pointer-events="none"/>
+<circle cx="184.3" cy="27" r="4.5" fill="#38bdf8" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="27" style="cursor:pointer"><title>2026-12-25T05:21:52Z — PR #996 mono-ci 16-shard burst started</title></circle>
+<line x1="213.0" y1="22" x2="213.0" y2="129" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="34" pointer-events="none"/>
+<circle cx="213.0" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="34" style="cursor:pointer"><title>2026-12-25T05:21:59Z — Last healthy guard heartbeat (bm-qbm01=84.0°C, 1°C under limit)</title></circle>
+<line x1="270.2" y1="22" x2="270.2" y2="129" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="48" pointer-events="none"/>
+<circle cx="270.2" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="48" style="cursor:pointer"><title>2026-12-25T05:22:13Z — QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W</title></circle>
+<line x1="282.4" y1="22" x2="282.4" y2="129" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="51" pointer-events="none"/>
+<circle cx="282.4" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="51" style="cursor:pointer"><title>2026-12-25T05:22:16Z — Triple &gt;=85°C thermal breach triggered recontainment</title></circle>
+<line x1="347.8" y1="22" x2="347.8" y2="129" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="67" pointer-events="none"/>
+<circle cx="347.8" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="67" style="cursor:pointer"><title>2026-12-25T05:22:32Z — Recontainment complete: 48 -&gt; 0 runners (kill_internal_s=15.045s, status=3)</title></circle>
+<line x1="417.3" y1="22" x2="417.3" y2="129" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="84" pointer-events="none"/>
+<circle cx="417.3" cy="27" r="4.5" fill="#fb923c" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="84" style="cursor:pointer"><title>2026-12-25T05:22:49Z — CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak</title></circle>
+<line x1="1005.8" y1="22" x2="1005.8" y2="129" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="228" pointer-events="none"/>
+<circle cx="1005.8" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="228" style="cursor:pointer"><title>2026-12-25T05:25:13Z — smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%</title></circle>
+<line id="cursor-1" x1="74" y1="22" x2="74" y2="129" stroke="#e2e8f0" stroke-width="1.4" opacity="0.9" pointer-events="none"/>
+</svg>
+  </section>
+
+  <section class="track-panel">
+    <div class="track-head"><strong>Track 3 · QBM Fleet RAPL Power (PSYS Solid / Package Dashed, Watts)</strong><span class="muted small">12s energy counter telemetry</span></div>
+    <svg class="track-svg" data-track="2" viewBox="0 0 1040 165" width="100%" role="img" aria-label="RAPL Power">
+<defs><pattern id="miss-pat-2" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>
+<rect x="74" y="22" width="940" height="117" fill="#0c1220" stroke="#22304a" stroke-width="1" rx="3"/>
+<line x1="74" y1="139.0" x2="1014" y2="139.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="142.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">0W</text>
+<line x1="74" y1="109.8" x2="1014" y2="109.8" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="113.2" fill="#8fa3bf" font-size="10.5" text-anchor="end">229W</text>
+<line x1="74" y1="80.5" x2="1014" y2="80.5" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="84.0" fill="#8fa3bf" font-size="10.5" text-anchor="end">458W</text>
+<line x1="74" y1="51.2" x2="1014" y2="51.2" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="54.8" fill="#8fa3bf" font-size="10.5" text-anchor="end">688W</text>
+<line x1="74" y1="22.0" x2="1014" y2="22.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="25.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">917W</text>
+<line x1="74.0" y1="22" x2="74.0" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="74.0" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:25</text>
+<line x1="208.9" y1="22" x2="208.9" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="208.9" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:58</text>
+<line x1="343.7" y1="22" x2="343.7" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="343.7" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:22:31</text>
+<line x1="478.6" y1="22" x2="478.6" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="478.6" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:04</text>
+<line x1="609.4" y1="22" x2="609.4" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="609.4" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:36</text>
+<line x1="744.3" y1="22" x2="744.3" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="744.3" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:09</text>
+<line x1="879.1" y1="22" x2="879.1" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="879.1" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:42</text>
+<line x1="1014.0" y1="22" x2="1014.0" y2="139" stroke="#172236" stroke-width="1"/>
+<text x="1014.0" y="154" fill="#7f95b2" font-size="10" text-anchor="middle">05:25:15</text>
+<rect x="1009.9" y="22" width="4.1" height="117" fill="url(#miss-pat-2)" opacity="0.55" pointer-events="none"/>
+<rect class="scrub-hit" data-track="2" x="74" y="22" width="940" height="117" fill="transparent" style="cursor:crosshair"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="74.0,111.9 123.0,111.7"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="123.0,111.7 172.1,111.9"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="172.1,111.9 221.1,73.6"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="221.1,73.6 270.2,33.4"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="270.2,33.4 319.2,55.4"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="319.2,55.4 368.3,95.0"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="368.3,95.0 417.3,110.4"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="417.3,110.4 466.3,110.8"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="466.3,110.8 515.4,111.0"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="515.4,111.0 564.4,111.1"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="564.4,111.1 613.5,111.2"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="613.5,111.2 662.5,111.4"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="662.5,111.4 711.6,111.3"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="711.6,111.3 760.6,111.3"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="760.6,111.3 809.7,111.4"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="809.7,111.4 858.7,111.2"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="858.7,111.2 907.7,111.5"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="907.7,111.5 956.8,111.5"/>
+<polyline fill="none" stroke="#38bdf8" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="956.8,111.5 1005.8,111.4"/>
+<circle cx="74.0" cy="111.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="123.0" cy="111.7" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="172.1" cy="111.9" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="221.1" cy="73.6" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="270.2" cy="33.4" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="319.2" cy="55.4" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="368.3" cy="95.0" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="417.3" cy="110.4" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="466.3" cy="110.8" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="515.4" cy="111.0" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="564.4" cy="111.1" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="613.5" cy="111.2" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="662.5" cy="111.4" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="711.6" cy="111.3" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="760.6" cy="111.3" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="809.7" cy="111.4" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="858.7" cy="111.2" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="907.7" cy="111.5" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="956.8" cy="111.5" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="1005.8" cy="111.4" r="3.0" fill="#38bdf8" stroke="#0c1220" stroke-width="0.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="74.0,127.3 123.0,127.2"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="123.0,127.2 172.1,127.3"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="172.1,127.3 221.1,101.4"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="221.1,101.4 270.2,74.1"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="270.2,74.1 319.2,88.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="319.2,88.9 368.3,115.7"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="368.3,115.7 417.3,126.3"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="417.3,126.3 466.3,126.6"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="466.3,126.6 515.4,126.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="515.4,126.8 564.4,126.8"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="564.4,126.8 613.5,126.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="613.5,126.9 662.5,127.1"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="662.5,127.1 711.6,126.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="711.6,126.9 760.6,127.0"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="760.6,127.0 809.7,127.0"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="809.7,127.0 858.7,126.9"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="858.7,126.9 907.7,127.1"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="907.7,127.1 956.8,127.1"/>
+<polyline fill="none" stroke="#a78bfa" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="956.8,127.1 1005.8,127.0"/>
+<circle cx="74.0" cy="127.3" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="123.0" cy="127.2" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="172.1" cy="127.3" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="221.1" cy="101.4" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="270.2" cy="74.1" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="319.2" cy="88.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="368.3" cy="115.7" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="417.3" cy="126.3" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="466.3" cy="126.6" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="515.4" cy="126.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="564.4" cy="126.8" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="613.5" cy="126.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="662.5" cy="127.1" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="711.6" cy="126.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="760.6" cy="127.0" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="809.7" cy="127.0" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="858.7" cy="126.9" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="907.7" cy="127.1" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="956.8" cy="127.1" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="1005.8" cy="127.0" r="3.0" fill="#a78bfa" stroke="#0c1220" stroke-width="0.9"/>
+<line x1="184.3" y1="22" x2="184.3" y2="139" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="27" pointer-events="none"/>
+<circle cx="184.3" cy="27" r="4.5" fill="#38bdf8" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="27" style="cursor:pointer"><title>2026-12-25T05:21:52Z — PR #996 mono-ci 16-shard burst started</title></circle>
+<line x1="213.0" y1="22" x2="213.0" y2="139" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="34" pointer-events="none"/>
+<circle cx="213.0" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="34" style="cursor:pointer"><title>2026-12-25T05:21:59Z — Last healthy guard heartbeat (bm-qbm01=84.0°C, 1°C under limit)</title></circle>
+<line x1="270.2" y1="22" x2="270.2" y2="139" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="48" pointer-events="none"/>
+<circle cx="270.2" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="48" style="cursor:pointer"><title>2026-12-25T05:22:13Z — QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W</title></circle>
+<line x1="282.4" y1="22" x2="282.4" y2="139" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="51" pointer-events="none"/>
+<circle cx="282.4" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="51" style="cursor:pointer"><title>2026-12-25T05:22:16Z — Triple &gt;=85°C thermal breach triggered recontainment</title></circle>
+<line x1="347.8" y1="22" x2="347.8" y2="139" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="67" pointer-events="none"/>
+<circle cx="347.8" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="67" style="cursor:pointer"><title>2026-12-25T05:22:32Z — Recontainment complete: 48 -&gt; 0 runners (kill_internal_s=15.045s, status=3)</title></circle>
+<line x1="417.3" y1="22" x2="417.3" y2="139" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="84" pointer-events="none"/>
+<circle cx="417.3" cy="27" r="4.5" fill="#fb923c" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="84" style="cursor:pointer"><title>2026-12-25T05:22:49Z — CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak</title></circle>
+<line x1="1005.8" y1="22" x2="1005.8" y2="139" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="228" pointer-events="none"/>
+<circle cx="1005.8" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="228" style="cursor:pointer"><title>2026-12-25T05:25:13Z — smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%</title></circle>
+<line id="cursor-2" x1="74" y1="22" x2="74" y2="139" stroke="#e2e8f0" stroke-width="1.4" opacity="0.9" pointer-events="none"/>
+</svg>
+  </section>
+
+  <section class="track-panel">
+    <div class="track-head"><strong>Track 4 · UPS Real Power Telemetry (APC1 Green vs CP1500 Orange)</strong><span class="muted small">Ring dots = estimated W · Solid dots = direct measured W</span></div>
+    <svg class="track-svg" data-track="3" viewBox="0 0 1040 175" width="100%" role="img" aria-label="UPS Real Power">
+<defs><pattern id="miss-pat-3" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#64748b" stroke-width="2"/></pattern></defs>
+<rect x="74" y="22" width="940" height="127" fill="#0c1220" stroke="#22304a" stroke-width="1" rx="3"/>
+<line x1="74" y1="149.0" x2="1014" y2="149.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="152.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">408W</text>
+<line x1="74" y1="117.2" x2="1014" y2="117.2" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="120.8" fill="#8fa3bf" font-size="10.5" text-anchor="end">448W</text>
+<line x1="74" y1="85.5" x2="1014" y2="85.5" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="89.0" fill="#8fa3bf" font-size="10.5" text-anchor="end">489W</text>
+<line x1="74" y1="53.8" x2="1014" y2="53.8" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="57.2" fill="#8fa3bf" font-size="10.5" text-anchor="end">530W</text>
+<line x1="74" y1="22.0" x2="1014" y2="22.0" stroke="#1b2740" stroke-width="1"/>
+<text x="66" y="25.5" fill="#8fa3bf" font-size="10.5" text-anchor="end">570W</text>
+<line x1="74.0" y1="22" x2="74.0" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="74.0" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:25</text>
+<line x1="208.9" y1="22" x2="208.9" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="208.9" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:58</text>
+<line x1="343.7" y1="22" x2="343.7" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="343.7" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:22:31</text>
+<line x1="478.6" y1="22" x2="478.6" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="478.6" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:04</text>
+<line x1="609.4" y1="22" x2="609.4" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="609.4" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:36</text>
+<line x1="744.3" y1="22" x2="744.3" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="744.3" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:09</text>
+<line x1="879.1" y1="22" x2="879.1" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="879.1" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:42</text>
+<line x1="1014.0" y1="22" x2="1014.0" y2="149" stroke="#172236" stroke-width="1"/>
+<text x="1014.0" y="164" fill="#7f95b2" font-size="10" text-anchor="middle">05:25:15</text>
+<rect class="scrub-hit" data-track="3" x="74" y="22" width="940" height="127" fill="transparent" style="cursor:crosshair"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="74.0,123.0 123.0,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="123.0,136.6 172.1,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="172.1,136.6 221.1,55.2"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="221.1,55.2 270.2,55.2"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="270.2,55.2 319.2,55.2"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="319.2,55.2 368.3,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="368.3,136.6 417.3,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="417.3,136.6 466.3,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="466.3,136.6 515.4,116.2"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="515.4,116.2 564.4,116.2"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="564.4,116.2 613.5,129.8"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="613.5,129.8 662.5,129.8"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="662.5,129.8 711.6,129.8"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="711.6,129.8 760.6,123.0"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="760.6,123.0 809.7,123.0"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="809.7,123.0 858.7,123.0"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="858.7,123.0 907.7,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="907.7,136.6 956.8,136.6"/>
+<polyline fill="none" stroke="#34d399" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="956.8,136.6 1005.8,136.6"/>
+<circle cx="74.0" cy="123.0" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="123.0" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="172.1" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="221.1" cy="55.2" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="270.2" cy="55.2" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="319.2" cy="55.2" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="368.3" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="417.3" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="466.3" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="515.4" cy="116.2" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="564.4" cy="116.2" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="613.5" cy="129.8" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="662.5" cy="129.8" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="711.6" cy="129.8" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="760.6" cy="123.0" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="809.7" cy="123.0" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="858.7" cy="123.0" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="907.7" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="956.8" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<circle cx="1005.8" cy="136.6" r="3.1" fill="#0c1220" stroke="#34d399" stroke-width="1.8"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="74.0,58.8 123.0,65.9"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="123.0,65.9 172.1,58.1"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="172.1,58.1 221.1,55.7"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="221.1,55.7 270.2,60.4"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="270.2,60.4 319.2,60.4"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="319.2,60.4 368.3,58.8"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="368.3,58.8 417.3,37.7"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="417.3,37.7 466.3,63.5"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="466.3,63.5 515.4,60.4"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="515.4,60.4 564.4,51.8"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="564.4,51.8 613.5,51.8"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="613.5,51.8 662.5,34.5"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="662.5,34.5 711.6,62.8"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="711.6,62.8 760.6,51.8"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="760.6,51.8 809.7,62.0"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="809.7,62.0 858.7,62.0"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="858.7,62.0 907.7,61.2"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="907.7,61.2 956.8,62.0"/>
+<polyline fill="none" stroke="#fb923c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5 3" opacity="0.78" points="956.8,62.0 1005.8,57.3"/>
+<circle cx="74.0" cy="58.8" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="123.0" cy="65.9" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="172.1" cy="58.1" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="221.1" cy="55.7" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="270.2" cy="60.4" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="319.2" cy="60.4" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="368.3" cy="58.8" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="417.3" cy="37.7" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="466.3" cy="63.5" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="515.4" cy="60.4" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="564.4" cy="51.8" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="613.5" cy="51.8" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="662.5" cy="34.5" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="711.6" cy="62.8" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="760.6" cy="51.8" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="809.7" cy="62.0" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="858.7" cy="62.0" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="907.7" cy="61.2" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="956.8" cy="62.0" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<circle cx="1005.8" cy="57.3" r="3.0" fill="#fb923c" stroke="#0c1220" stroke-width="0.9"/>
+<text x="82" y="37" fill="#fdba74" font-size="10.5" font-weight="600">cyberpower_1500 LAG: best_lag=+91s (r(0)=-0.15, burst dW=-3.0W)</text>
+<text x="1008" y="143" fill="#f472b6" font-size="10" text-anchor="end">MISSING realpower_watts: apc_1500_2, smart_battery</text>
+<line x1="184.3" y1="22" x2="184.3" y2="149" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="27" pointer-events="none"/>
+<circle cx="184.3" cy="27" r="4.5" fill="#38bdf8" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="27" style="cursor:pointer"><title>2026-12-25T05:21:52Z — PR #996 mono-ci 16-shard burst started</title></circle>
+<line x1="213.0" y1="22" x2="213.0" y2="149" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="34" pointer-events="none"/>
+<circle cx="213.0" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="34" style="cursor:pointer"><title>2026-12-25T05:21:59Z — Last healthy guard heartbeat (bm-qbm01=84.0°C, 1°C under limit)</title></circle>
+<line x1="270.2" y1="22" x2="270.2" y2="149" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="48" pointer-events="none"/>
+<circle cx="270.2" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="48" style="cursor:pointer"><title>2026-12-25T05:22:13Z — QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W</title></circle>
+<line x1="282.4" y1="22" x2="282.4" y2="149" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="51" pointer-events="none"/>
+<circle cx="282.4" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="51" style="cursor:pointer"><title>2026-12-25T05:22:16Z — Triple &gt;=85°C thermal breach triggered recontainment</title></circle>
+<line x1="347.8" y1="22" x2="347.8" y2="149" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="67" pointer-events="none"/>
+<circle cx="347.8" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="67" style="cursor:pointer"><title>2026-12-25T05:22:32Z — Recontainment complete: 48 -&gt; 0 runners (kill_internal_s=15.045s, status=3)</title></circle>
+<line x1="417.3" y1="22" x2="417.3" y2="149" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="84" pointer-events="none"/>
+<circle cx="417.3" cy="27" r="4.5" fill="#fb923c" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="84" style="cursor:pointer"><title>2026-12-25T05:22:49Z — CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak</title></circle>
+<line x1="1005.8" y1="22" x2="1005.8" y2="149" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="228" pointer-events="none"/>
+<circle cx="1005.8" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="228" style="cursor:pointer"><title>2026-12-25T05:25:13Z — smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%</title></circle>
+<line id="cursor-3" x1="74" y1="22" x2="74" y2="149" stroke="#e2e8f0" stroke-width="1.4" opacity="0.9" pointer-events="none"/>
+</svg>
+  </section>
+
+  <section class="track-panel">
+    <div class="track-head"><strong>Track 5 · Runner Job Execution Spans &amp; Systemd/Guard Event Markers</strong><span class="muted small">Green = success · Red = failure/aborted · Gray = queued · Click event dots to jump</span></div>
+    <svg class="track-svg" data-track="4" viewBox="0 0 1040 346" width="100%" role="img" aria-label="Runner Job Spans">
+<rect x="74" y="22" width="940" height="298" fill="#0c1220" stroke="#22304a" stroke-width="1" rx="3"/>
+<line x1="74.0" y1="22" x2="74.0" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="74.0" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:25</text>
+<line x1="208.9" y1="22" x2="208.9" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="208.9" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:21:58</text>
+<line x1="343.7" y1="22" x2="343.7" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="343.7" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:22:31</text>
+<line x1="478.6" y1="22" x2="478.6" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="478.6" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:04</text>
+<line x1="609.4" y1="22" x2="609.4" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="609.4" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:23:36</text>
+<line x1="744.3" y1="22" x2="744.3" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="744.3" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:09</text>
+<line x1="879.1" y1="22" x2="879.1" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="879.1" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:24:42</text>
+<line x1="1014.0" y1="22" x2="1014.0" y2="320" stroke="#172236" stroke-width="1"/>
+<text x="1014.0" y="335" fill="#7f95b2" font-size="10" text-anchor="middle">05:25:15</text>
+<rect class="scrub-hit" data-track="4" x="74" y="22" width="940" height="298" fill="transparent" style="cursor:crosshair"/>
+<rect x="180.3" y="28.0" width="6" height="9" rx="2" fill="#64748b" opacity="0.8"><title>python-unit-shards (core-7) (queued — never started)</title></rect>
+<text x="68" y="36.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">python-uni</text>
+<rect x="184.3" y="42.0" width="24.5" height="9" rx="2" fill="#34d399" opacity="0.88"><title>redesign on node5-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:21:58Z (success)</title></rect>
+<text x="68" y="50.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node5</text>
+<rect x="184.3" y="56.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (harness-5) on node3-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="64.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node3</text>
+<rect x="184.3" y="70.0" width="24.5" height="9" rx="2" fill="#34d399" opacity="0.88"><title>pip-audit on node5-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:21:58Z (success)</title></rect>
+<text x="68" y="78.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node5</text>
+<rect x="184.3" y="84.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (harness-3) on node17-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="92.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node17</text>
+<rect x="184.3" y="98.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-5) on bm-qbm02-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="106.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm02</text>
+<rect x="184.3" y="112.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (harness-2) on node15-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="120.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node15</text>
+<rect x="184.3" y="126.0" width="147.1" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>cockpit on node15-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:28Z (failure)</title></rect>
+<text x="68" y="134.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node15</text>
+<rect x="184.3" y="140.0" width="28.6" height="9" rx="2" fill="#34d399" opacity="0.88"><title>ruff on bm-qbm03-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:21:59Z (success)</title></rect>
+<text x="68" y="148.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm03</text>
+<rect x="184.3" y="154.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-4) on node6-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="162.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node6</text>
+<rect x="184.3" y="168.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (harness-6) on node17-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="176.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node17</text>
+<rect x="184.3" y="182.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-2) on bm-qbm01-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="190.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm01</text>
+<rect x="184.3" y="196.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core) on node3-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="204.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node3</text>
+<rect x="184.3" y="210.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-10) on bm-qbm03-monorepo-2: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="218.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm03</text>
+<rect x="184.3" y="224.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-9) on node6-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="232.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node6</text>
+<rect x="184.3" y="238.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (harness-1) on bm-qbm01-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="246.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm01</text>
+<rect x="184.3" y="252.0" width="155.3" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-6) on bm-qbm02-monorepo-1: 2026-12-25T05:21:52Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="260.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm02</text>
+<rect x="208.9" y="266.0" width="130.8" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-3) on node5-monorepo-2: 2026-12-25T05:21:58Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="274.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node5</text>
+<rect x="213.0" y="280.0" width="126.7" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (core-8) on node5-monorepo-1: 2026-12-25T05:21:59Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="288.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">node5</text>
+<rect x="217.0" y="294.0" width="122.6" height="9" rx="2" fill="#ff4d6d" opacity="0.88"><title>python-unit-shards (harness-4) on bm-qbm03-monorepo-1: 2026-12-25T05:22:00Z -> 2026-12-25T05:22:30Z (failure)</title></rect>
+<text x="68" y="302.0" fill="#8fa3bf" font-size="9.2" text-anchor="end">bm-qbm03</text>
+<line x1="184.3" y1="22" x2="184.3" y2="320" stroke="#38bdf8" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="27" pointer-events="none"/>
+<circle cx="184.3" cy="27" r="4.5" fill="#38bdf8" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="27" style="cursor:pointer"><title>2026-12-25T05:21:52Z — PR #996 mono-ci 16-shard burst started</title></circle>
+<line x1="213.0" y1="22" x2="213.0" y2="320" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="34" pointer-events="none"/>
+<circle cx="213.0" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="34" style="cursor:pointer"><title>2026-12-25T05:21:59Z — Last healthy guard heartbeat (bm-qbm01=84.0°C, 1°C under limit)</title></circle>
+<line x1="270.2" y1="22" x2="270.2" y2="320" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="48" pointer-events="none"/>
+<circle cx="270.2" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="48" style="cursor:pointer"><title>2026-12-25T05:22:13Z — QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W</title></circle>
+<line x1="282.4" y1="22" x2="282.4" y2="320" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="51" pointer-events="none"/>
+<circle cx="282.4" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="51" style="cursor:pointer"><title>2026-12-25T05:22:16Z — Triple &gt;=85°C thermal breach triggered recontainment</title></circle>
+<line x1="347.8" y1="22" x2="347.8" y2="320" stroke="#ff4d6d" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="67" pointer-events="none"/>
+<circle cx="347.8" cy="27" r="4.5" fill="#ff4d6d" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="67" style="cursor:pointer"><title>2026-12-25T05:22:32Z — Recontainment complete: 48 -&gt; 0 runners (kill_internal_s=15.045s, status=3)</title></circle>
+<line x1="417.3" y1="22" x2="417.3" y2="320" stroke="#fb923c" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="84" pointer-events="none"/>
+<circle cx="417.3" cy="27" r="4.5" fill="#fb923c" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="84" style="cursor:pointer"><title>2026-12-25T05:22:49Z — CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak</title></circle>
+<line x1="1005.8" y1="22" x2="1005.8" y2="320" stroke="#fbbf24" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.72" class="ev-marker-line" data-idx="228" pointer-events="none"/>
+<circle cx="1005.8" cy="27" r="4.5" fill="#fbbf24" stroke="#0b101d" stroke-width="1.2" class="ev-dot" data-idx="228" style="cursor:pointer"><title>2026-12-25T05:25:13Z — smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%</title></circle>
+<line id="cursor-4" x1="74" y1="22" x2="74" y2="320" stroke="#e2e8f0" stroke-width="1.4" opacity="0.9" pointer-events="none"/>
+</svg>
+  </section>
+
+  <h2>Reconstructed Causal Chain (Click Any Stage to Scrub)</h2>
+  <section class="card-grid">
+    <article class="card causal-card sev-critical" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">STAGE 1 · PRECONDITION</span><span class="mono muted">2026-12-25T05:21:25Z (t+0s)</span></div><h3>Latent Cooling Lock &amp; Blinded Sensors</h3><p>Cooling capacity was statically pinned at low RPM before workload arrival, leaving zero automatic fan ramp headroom.</p><ul><li>8/8 QBM host(s) locked in manual PWM (pwm1_enable=1, pwm1=128, 1668-1692 RPM flat).</li><li>7 auxiliary/telemetry sensor(s) frozen with zero variance: bm-qbm01:perf_sentinel_cpu_temp:bm-qbm01, bm-qbm02:perf_sentinel_cpu_temp:bm-qbm02, bm-qbm03:perf_sentinel_cpu_temp:bm-qbm03, node15:perf_sentinel_cpu_temp:node15...</li></ul></article><article class="card causal-card sev-warning" data-jump-idx="27" tabindex="0"><div class="card-head"><span class="badge sev-bg-warning">STAGE 2 · TRIGGER</span><span class="mono muted">2026-12-25T05:21:52Z (t+27s)</span></div><h3>Burst Workload Saturation (16 Concurrent Jobs)</h3><p>Concurrent runner jobs saturated fleet compute at 2026-12-25T05:21:52Z, driving a steep RAPL power surge.</p><ul><li>Peak 16 concurrent runner jobs active across 8 host(s) (workflow: mono-ci (PR #996)).</li><li>QBM fleet RAPL PSYS surged 212.4W -&gt; 827.9W (+615.5W).</li></ul></article><article class="card causal-card sev-critical" data-jump-idx="51" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">STAGE 3 · ESCALATION</span><span class="mono muted">2026-12-25T05:22:16Z (t+51s)</span></div><h3>Thermal Runaway &amp; Hard Limit Breach (Peak 90.0°C)</h3><p>With fans unable to accelerate, bm-qbm01 climbed to 90.0°C and tripped the safety guard.</p><ul><li>4 host(s) breached 85.0°C: node6=85.0°C, bm-qbm01=90.0°C, bm-qbm02=86.0°C, node17=89.0°C.</li><li>Hardware PROCHOT package throttling recorded on: bm-qbm01 (+12).</li></ul></article><article class="card causal-card sev-high" data-jump-idx="48" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">STAGE 4 · TELEMETRY_BLINDSPOT</span><span class="mono muted">2026-12-25T05:22:13Z (t+48s)</span></div><h3>UPS Real-Power Metering Lag (cyberpower_1500)</h3><p>cyberpower_1500 HID real-power readings lagged the burst peak, proving UPS watts cannot serve as a sole sub-60s burst trip.</p><ul><li>cyberpower_1500 realpower_watts moved -3.0W at RAPL burst peak (+615.4W) despite -2.0V input sag; cross-correlation peaks at lag=+91s (r=+0.844 vs r(0)=-0.148); first post-burst spike (+26.0W) arrived +36s after peak.</li><li>Co-located reference UPS response: apc_1500 (lag=0s, r(0)=+0.93).</li></ul></article><article class="card causal-card sev-critical" data-jump-idx="67" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">STAGE 5 · CONTAINMENT</span><span class="mono muted">2026-12-25T05:22:32Z (t+67s)</span></div><h3>Guard Containment Completed with 15.0s Kill SLA Breach</h3><p>Guard safely zeroed runners (clean_f1_zero=True), but graceful-stop wait caused a 7.52x SLA breach.</p><ul><li>Service bd-q74-48-guard.service completed recontainment at 2026-12-25T05:22:32Z (kill_internal_s=15.045s, clean_f1_zero=True).</li><li>bd-q74-48-guard.service recontainment took 15.045s vs 2.0s SLA (+13.045s overrun, 7.52x limit; clean_f1_zero=True; ~8.14 kJ extra QBM PSYS heat dissipated during overrun).</li></ul></article>
+  </section>
+
+  <h2>Automated Anomaly Diagnostics (24)</h2>
+  <section class="card-grid">
+    <article class="card anom-card sev-critical" data-jump-idx="50" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">node6</span></div><h4>Manual PWM fan lock on node6 (1692 RPM flat during +22.0°C ramp)</h4><p>node6 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1690-1694 RPM (delta 4.0 RPM) while CPU temp climbed 63.0°C -&gt; 85.0°C (+22.0°C).</p></article><article class="card anom-card sev-critical" data-jump-idx="50" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">THERMAL_THRESHOLD_BREACH</span><span class="mono muted">node6</span></div><h4>Thermal limit breach on node6: 85.0°C &gt;= 85.0°C</h4><p>node6 reached 85.0°C (source=prometheus_node_exporter) exceeding the 85.0°C hard ceiling.</p></article><article class="card anom-card sev-critical" data-jump-idx="51" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">bm-qbm01</span></div><h4>Manual PWM fan lock on bm-qbm01 (1692 RPM flat during +28.0°C ramp)</h4><p>bm-qbm01 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1689-1694 RPM (delta 5.0 RPM) while CPU temp climbed 62.0°C -&gt; 90.0°C (+28.0°C).</p></article><article class="card anom-card sev-critical" data-jump-idx="51" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">bm-qbm02</span></div><h4>Manual PWM fan lock on bm-qbm02 (1683 RPM flat during +27.0°C ramp)</h4><p>bm-qbm02 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1680-1684 RPM (delta 4.0 RPM) while CPU temp climbed 59.0°C -&gt; 86.0°C (+27.0°C).</p></article><article class="card anom-card sev-critical" data-jump-idx="51" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">THERMAL_THRESHOLD_BREACH</span><span class="mono muted">bm-qbm01</span></div><h4>Thermal limit breach on bm-qbm01: 90.0°C &gt;= 85.0°C</h4><p>bm-qbm01 reached 90.0°C (source=q74_recontainment_receipt) exceeding the 85.0°C hard ceiling with +12.0 PROCHOT throttle events.</p></article><article class="card anom-card sev-critical" data-jump-idx="51" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">THERMAL_THRESHOLD_BREACH</span><span class="mono muted">bm-qbm02</span></div><h4>Thermal limit breach on bm-qbm02: 86.0°C &gt;= 85.0°C</h4><p>bm-qbm02 reached 86.0°C (source=q74_recontainment_receipt) exceeding the 85.0°C hard ceiling.</p></article><article class="card anom-card sev-critical" data-jump-idx="65" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">node17</span></div><h4>Manual PWM fan lock on node17 (1674 RPM flat during +29.0°C ramp)</h4><p>node17 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1673-1676 RPM (delta 3.0 RPM) while CPU temp climbed 60.0°C -&gt; 89.0°C (+29.0°C).</p></article><article class="card anom-card sev-critical" data-jump-idx="65" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">THERMAL_THRESHOLD_BREACH</span><span class="mono muted">node17</span></div><h4>Thermal limit breach on node17: 89.0°C &gt;= 85.0°C</h4><p>node17 reached 89.0°C (source=prometheus_node_exporter) exceeding the 85.0°C hard ceiling.</p></article><article class="card anom-card sev-critical" data-jump-idx="67" tabindex="0"><div class="card-head"><span class="badge sev-bg-critical">CRITICAL</span><span class="mono">KILL_SLA_BREACH</span><span class="mono muted">bd-q74-48-guard.service</span></div><h4>Kill SLA breach on bd-q74-48-guard.service: 15.045s &gt; 2.0s (7.52x)</h4><p>bd-q74-48-guard.service recontainment took 15.045s vs 2.0s SLA (+13.045s overrun, 7.52x limit; clean_f1_zero=True; ~8.14 kJ extra QBM PSYS heat dissipated during overrun).</p></article><article class="card anom-card sev-high" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">bm-qbm01:perf_sentinel_cpu_temp:bm-qbm01</span></div><h4>Frozen sensor perf_sentinel_cpu_temp:bm-qbm01 on bm-qbm01 (flat 47.0°C during active ramp)</h4><p>Sensor perf_sentinel_cpu_temp:bm-qbm01 (boylenet_perf_sentinel_host_cpu_temp_celsius) showed zero variance (constant 47.0°C over 4 samples) while bm-qbm01 experienced +28.0°C thermal ramp / +101.5W power ramp.</p></article><article class="card anom-card sev-high" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">bm-qbm02:perf_sentinel_cpu_temp:bm-qbm02</span></div><h4>Frozen sensor perf_sentinel_cpu_temp:bm-qbm02 on bm-qbm02 (flat 44.0°C during active ramp)</h4><p>Sensor perf_sentinel_cpu_temp:bm-qbm02 (boylenet_perf_sentinel_host_cpu_temp_celsius) showed zero variance (constant 44.0°C over 4 samples) while bm-qbm02 experienced +27.0°C thermal ramp / +58.8W power ramp.</p></article><article class="card anom-card sev-high" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">bm-qbm03:perf_sentinel_cpu_temp:bm-qbm03</span></div><h4>Frozen sensor perf_sentinel_cpu_temp:bm-qbm03 on bm-qbm03 (flat 46.0°C during active ramp)</h4><p>Sensor perf_sentinel_cpu_temp:bm-qbm03 (boylenet_perf_sentinel_host_cpu_temp_celsius) showed zero variance (constant 46.0°C over 4 samples) while bm-qbm03 experienced +23.0°C thermal ramp / +90.2W power ramp.</p></article><article class="card anom-card sev-high" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">node15:perf_sentinel_cpu_temp:node15</span></div><h4>Frozen sensor perf_sentinel_cpu_temp:node15 on node15 (flat 46.0°C during active ramp)</h4><p>Sensor perf_sentinel_cpu_temp:node15 (boylenet_perf_sentinel_host_cpu_temp_celsius) showed zero variance (constant 46.0°C over 4 samples) while node15 experienced +18.0°C thermal ramp / +64.8W power ramp.</p></article><article class="card anom-card sev-high" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">node17:perf_sentinel_cpu_temp:node17</span></div><h4>Frozen sensor perf_sentinel_cpu_temp:node17 on node17 (flat 46.0°C during active ramp)</h4><p>Sensor perf_sentinel_cpu_temp:node17 (boylenet_perf_sentinel_host_cpu_temp_celsius) showed zero variance (constant 46.0°C over 4 samples) while node17 experienced +29.0°C thermal ramp / +84.7W power ramp.</p></article><article class="card anom-card sev-high" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">node3:perf_sentinel_cpu_temp:node3</span></div><h4>Frozen sensor perf_sentinel_cpu_temp:node3 on node3 (flat 47.0°C during active ramp)</h4><p>Sensor perf_sentinel_cpu_temp:node3 (boylenet_perf_sentinel_host_cpu_temp_celsius) showed zero variance (constant 47.0°C over 4 samples) while node3 experienced +25.0°C thermal ramp / +74.8W power ramp.</p></article><article class="card anom-card sev-high" data-jump-idx="48" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">UPS_METER_LAG</span><span class="mono muted">cyberpower_1500</span></div><h4>UPS meter lag on cyberpower_1500 (best_lag=+91s, r(0)=-0.15)</h4><p>cyberpower_1500 realpower_watts moved -3.0W at RAPL burst peak (+615.4W) despite -2.0V input sag; cross-correlation peaks at lag=+91s (r=+0.844 vs r(0)=-0.148); first post-burst spike (+26.0W) arrived +36s after peak.</p></article><article class="card anom-card sev-high" data-jump-idx="65" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">bm-qbm03</span></div><h4>Manual PWM fan lock on bm-qbm03 (1678 RPM flat during +23.0°C ramp)</h4><p>bm-qbm03 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1674-1680 RPM (delta 6.0 RPM) while CPU temp climbed 60.0°C -&gt; 83.0°C (+23.0°C).</p></article><article class="card anom-card sev-high" data-jump-idx="65" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">node15</span></div><h4>Manual PWM fan lock on node15 (1668 RPM flat during +18.0°C ramp)</h4><p>node15 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1666-1670 RPM (delta 4.0 RPM) while CPU temp climbed 59.0°C -&gt; 77.0°C (+18.0°C).</p></article><article class="card anom-card sev-high" data-jump-idx="65" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">node3</span></div><h4>Manual PWM fan lock on node3 (1674 RPM flat during +25.0°C ramp)</h4><p>node3 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1671-1676 RPM (delta 5.0 RPM) while CPU temp climbed 58.0°C -&gt; 83.0°C (+25.0°C).</p></article><article class="card anom-card sev-high" data-jump-idx="65" tabindex="0"><div class="card-head"><span class="badge sev-bg-high">HIGH</span><span class="mono">MANUAL_PWM_FAN_LOCK</span><span class="mono muted">node5</span></div><h4>Manual PWM fan lock on node5 (1690 RPM flat during +19.0°C ramp)</h4><p>node5 held pwm1_enable=1, pwm1=128 with fan RPM flat at 1687-1693 RPM (delta 6.0 RPM) while CPU temp climbed 63.0°C -&gt; 82.0°C (+19.0°C).</p></article><article class="card anom-card sev-warning" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-warning">WARNING</span><span class="mono">FROZEN_TELEMETRY_SENSOR</span><span class="mono muted">esxi01:esxi01_ilo_inlet_temp</span></div><h4>Faulty/frozen sensor esxi01_ilo_inlet_temp on esxi01 stuck at -3.0°C</h4><p>Sensor esxi01_ilo_inlet_temp (boylenet_ilo_host_inlet_temp_celsius) reported constant -3.0°C across 4 sample(s) (variance=0.0; quarantined=True).</p></article><article class="card anom-card sev-warning" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-warning">WARNING</span><span class="mono">UPS_TELEMETRY_GAP</span><span class="mono muted">apc_1500_2</span></div><h4>apc_1500_2 lacks real-power telemetry (missing/uninstrumented)</h4><p>UPS apc_1500_2 has 0 valid real-power samples across the window.</p></article><article class="card anom-card sev-warning" data-jump-idx="0" tabindex="0"><div class="card-head"><span class="badge sev-bg-warning">WARNING</span><span class="mono">UPS_TELEMETRY_GAP</span><span class="mono muted">smart_battery</span></div><h4>smart_battery lacks real-power telemetry (missing/uninstrumented)</h4><p>UPS smart_battery has 0 valid real-power samples across the window and quarantined firmware runtime sentinel.</p></article><article class="card anom-card sev-warning" data-jump-idx="228" tabindex="0"><div class="card-head"><span class="badge sev-bg-warning">WARNING</span><span class="mono">UPS_TRANSIENT_DISCHARGE_BLIP</span><span class="mono muted">smart_battery</span></div><h4>smart_battery logged 1 transient on-battery discharge blip(s)</h4><p>UPS smart_battery reported OB/DISCHRG status at 2026-12-25T05:25:13Z.</p></article>
+  </section>
+
+  <h2>Discrete Systemd &amp; Guard Event Timeline (7)</h2>
+  <table>
+    <thead><tr><th>UTC</th><th>Offset</th><th>Severity</th><th>Quality</th><th>Service</th><th>Event</th></tr></thead>
+    <tbody><tr class="ev-row" data-jump-idx="27"><td class="mono">05:21:52</td><td class="mono">t+27s</td><td><span class="badge sev-bg-info">INFO</span></td><td class="mono">measured</td><td class="mono">github-actions.mono-ci</td><td><strong>PR #996 mono-ci 16-shard burst started</strong><div class="muted small">16 monorepo jobs launched simultaneously across all 8 QBM1250 hosts (2 slots/host) under FanCtrlOvrd=Disabled (pwm1_enable=1, pwm1=128, ~1680 RPM).</div></td></tr><tr class="ev-row" data-jump-idx="34"><td class="mono">05:21:59</td><td class="mono">t+34s</td><td><span class="badge sev-bg-warning">WARNING</span></td><td class="mono">measured</td><td class="mono">bd-q74-48-guard.service</td><td><strong>Last healthy guard heartbeat (bm-qbm01=84.0°C, 1°C under limit)</strong><div class="muted small">SSH thermal probe saw bm-qbm01=84.0°C, bm-qbm02=82.0°C, node6=81.0°C, node17=80.0°C while ilo5_json_age_s=117.8s; Prometheus 05:22:00Z scrape still lagged at 62.0°C.</div></td></tr><tr class="ev-row" data-jump-idx="48"><td class="mono">05:22:13</td><td class="mono">t+48s</td><td><span class="badge sev-bg-warning">WARNING</span></td><td class="mono">measured</td><td class="mono">power-telemetry-daemon</td><td><strong>QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W</strong><div class="muted small">Peak QBM8 RAPL PSYS reached 827.89 W (+615.5 W above 212.39 W window baseline; pkg 508.79 W, bm-qbm01 129.04 W) with -2.0 V sag on both UPSs. APC1 rose +103.8 W est (61%), while CP1500 realpower moved -3.0 W (521 W).</div></td></tr><tr class="ev-row" data-jump-idx="51"><td class="mono">05:22:16</td><td class="mono">t+51s</td><td><span class="badge sev-bg-critical">CRITICAL</span></td><td class="mono">inferred</td><td class="mono">bd-q74-48-guard.service</td><td><strong>Triple &gt;=85°C thermal breach triggered recontainment</strong><div class="muted small">Next 15s guard cycle detected node17=85.0°C, bm-qbm01=90.0°C (+12 PROCHOT), bm-qbm02=86.0°C and began recontain_all_to_f1_zero. Trigger second inferred from recontained_utc minus kill_internal_s (15.045s) and post-kill check.</div></td></tr><tr class="ev-row" data-jump-idx="67"><td class="mono">05:22:32</td><td class="mono">t+67s</td><td><span class="badge sev-bg-critical">CRITICAL</span></td><td class="mono">measured</td><td class="mono">bd-q74-48-guard.service</td><td><strong>Recontainment complete: 48 -&gt; 0 runners (kill_internal_s=15.045s, status=3)</strong><div class="muted small">All 8/8 QBMs returned rc=0 and clean_f1_zero=True, exiting status=3 after 1h51m7.8s, but kill_internal_s=15.045s breached the 2.0s SLA by 7.52x due to graceful systemctl stop before SIGKILL.</div></td></tr><tr class="ev-row" data-jump-idx="84"><td class="mono">05:22:49</td><td class="mono">t+84s</td><td><span class="badge sev-bg-high">HIGH</span></td><td class="mono">measured</td><td class="mono">nut-ups.cyberpower_1500</td><td><strong>CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak</strong><div class="muted small">After QBM8 PSYS already dropped to 224.0 W (near idle), CP1500 HID reported 550.0 W / 375 s runtime (+48s from burst onset, +36s from peak), followed by 554.0 W at 05:23:49Z.</div></td></tr><tr class="ev-row" data-jump-idx="228"><td class="mono">05:25:13</td><td class="mono">t+228s</td><td><span class="badge sev-bg-warning">WARNING</span></td><td class="mono">measured</td><td class="mono">nut-ups.smart_battery</td><td><strong>smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%</strong><div class="muted small">One of 6 overnight single-sample OB DISCHRG blips flanked by OL samples (realpower_watts uninstrumented/null, runtime sentinel 125040s quarantined).</div></td></tr></tbody>
+  </table>
+
+  <h2>Evidence Provenance &amp; Data Quality Accounting</h2>
+  <table>
+    <thead><tr><th>Source ID</th><th>Kind</th><th>Cadence</th><th>SHA-256</th><th>Logical Ref</th><th>Notes</th></tr></thead>
+    <tbody><tr><td class="mono">q74_recontainment_receipt</td><td class="mono">receipt_json</td><td class="mono">event</td><td class="mono">4e5bd17fd9811111...</td><td class="mono">receipt://q74_mono16_bd32_and_fans_0212Z/Q74_48_RECONTAINMENT_RECEIPT.json</td><td>Primary trip receipt: recontained_utc=05:22:32Z, breaches node17=85C/bm-qbm01=90C/bm-qbm02=86C, kill_internal_s=15.045s, clean_f1_zero=True.</td></tr><tr><td class="mono">q74_guard_heartbeat</td><td class="mono">receipt_json</td><td class="mono">15s</td><td class="mono">1ff5c10942ef336c...</td><td class="mono">receipt://q74_mono16_bd32_and_fans_0212Z/PERSISTENT_48_GUARD_HEARTBEAT.json</td><td>Last healthy 15s guard heartbeat at 05:21:59Z showing bm-qbm01=84.0C and ilo5_json_age_s=117.8s.</td></tr><tr><td class="mono">q74_guard_script</td><td class="mono">source_code</td><td class="mono">15s</td><td class="mono">03b916721a1397ae...</td><td class="mono">receipt://q74_mono16_bd32_and_fans_0212Z/run_q74_mono16_bd32_all_qbm_guard.py</td><td>Defines &lt;2.0s shed SLA, 85.0C Dell thermal ceiling, and systemctl-stop-before-SIGKILL recontainment sequence.</td></tr><tr><td class="mono">phase2_fan_rollout_receipt</td><td class="mono">receipt_json</td><td class="mono">event</td><td class="mono">9351a35a9a015e3f...</td><td class="mono">receipt://q75_fan_rollout_and_ilo_diag_0244Z/PHASE2_HOST_AND_8NODE_RECEIPT.json</td><td>Verified all 8 QBMs transitioned 5586-5617 RPM (pwm1=255) -&gt; 1671-1691 RPM (pwm1=128, pwm1_enable=1) between 02:57Z and 03:23Z.</td></tr><tr><td class="mono">power_telemetry_jsonl</td><td class="mono">telemetry_log</td><td class="mono">12s</td><td class="mono">none</td><td class="mono">telemetry://power_telemetry/power_telemetry.jsonl#2026-12-25T05:21:25Z..05:25:15Z</td><td>Live 12s RAPL (pkg + psys) and NUT UPS snapshots (apc_1500, cyberpower_1500, smart_battery, apc_1500_2).</td></tr><tr><td class="mono">prometheus_node_exporter</td><td class="mono">tsdb_export</td><td class="mono">15s</td><td class="mono">none</td><td class="mono">tsdb://prometheus/qbm_thermal_hwmon#2026-12-25T05:21:30Z..05:24:00Z</td><td>15s scrape of node_thermal_zone_temp, x86_pkg_temp, node_hwmon_fan_rpm, node_hwmon_pwm, node_hwmon_pwm_enable, and package throttle counters; export ends at 05:24:00Z (post-05:24:00Z left missing).</td></tr><tr><td class="mono">github_actions_run_51731235317</td><td class="mono">ci_run_api</td><td class="mono">1s</td><td class="mono">none</td><td class="mono">ci://mono-ci/run/51731235317#PR-996</td><td>Exact start/end spans for 20 PR #996 jobs (3 fast succeeded, 16 aborted at 05:22:28-30Z, 1 remained queued).</td></tr><tr><td class="mono">power_telemetry_jsonl_nut</td><td class="mono">telemetry_log</td><td class="mono">12s</td><td class="mono">none</td><td class="mono">telemetry://power_telemetry/power_telemetry.jsonl#nut_ups@2026-12-25T05:21:25Z..05:25:15Z</td><td>12s NUT UPS polling stream from power_telemetry.jsonl covering apc_1500 (estimated load_pct*865W), cyberpower_1500 (measured HID realpower), smart_battery (missing realpower, quarantined runtime sentinel), and apc_1500_2 (missing).</td></tr><tr><td class="mono">q74_guard_ssh_probe</td><td class="mono">receipt_json</td><td class="mono">15s</td><td class="mono">1ff5c10942ef336c...</td><td class="mono">receipt://q74_mono16_bd32_and_fans_0212Z/PERSISTENT_48_GUARD_HEARTBEAT.json#ssh_probes</td><td>Per-host live SSH thermal probe readings captured inside the 05:21:59Z guard heartbeat cycle across all 8 QBM1250 hosts.</td></tr><tr><td class="mono">prometheus_perf_sentinel</td><td class="mono">tsdb_export</td><td class="mono">60s</td><td class="mono">none</td><td class="mono">tsdb://prometheus/boylenet_perf_sentinel_host_cpu_temp_celsius#2026-12-25T05:21:30Z..05:24:00Z</td><td>Auxiliary perf_sentinel CPU temperature exporter series across QBM hosts (flatlined at constant 47.0C during the active thermal ramp).</td></tr><tr><td class="mono">boylenet_custom_prom</td><td class="mono">tsdb_export</td><td class="mono">60s</td><td class="mono">none</td><td class="mono">tsdb://prometheus/boylenet_ilo_host_inlet_temp_celsius#2026-12-25T05:21:30Z..05:24:00Z</td><td>Auxiliary iLO host inlet temperature metric for esxi01 (stuck at physically impossible -3.0C; explicitly marked quality=&#x27;quarantined&#x27;).</td></tr></tbody>
+  </table>
+
+  <div style="height:12px"></div>
+  <table>
+    <thead><tr><th>Track</th><th>Measured</th><th>Estimated</th><th>Inferred</th><th>Interpolated</th><th>Missing</th><th>Quarantined</th><th>Max Gap</th><th>Status</th></tr></thead>
+    <tbody><tr><td class="mono">aux.esxi01_ilo_inlet_temp</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">80</td><td class="mono">151</td><td class="mono">N/A</td><td><span class="badge sev-bg-warning">STALE/GAP</span></td></tr><tr><td class="mono">aux.perf_sentinel_cpu_temp:bm-qbm01</td><td class="mono">4</td><td class="mono">0</td><td class="mono">0</td><td class="mono">147</td><td class="mono">80</td><td class="mono">0</td><td class="mono">60.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">aux.perf_sentinel_cpu_temp:bm-qbm02</td><td class="mono">4</td><td class="mono">0</td><td class="mono">0</td><td class="mono">147</td><td class="mono">80</td><td class="mono">0</td><td class="mono">60.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">aux.perf_sentinel_cpu_temp:bm-qbm03</td><td class="mono">4</td><td class="mono">0</td><td class="mono">0</td><td class="mono">147</td><td class="mono">80</td><td class="mono">0</td><td class="mono">60.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">aux.perf_sentinel_cpu_temp:node15</td><td class="mono">4</td><td class="mono">0</td><td class="mono">0</td><td class="mono">147</td><td class="mono">80</td><td class="mono">0</td><td class="mono">60.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">aux.perf_sentinel_cpu_temp:node17</td><td class="mono">4</td><td class="mono">0</td><td class="mono">0</td><td class="mono">147</td><td class="mono">80</td><td class="mono">0</td><td class="mono">60.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">aux.perf_sentinel_cpu_temp:node3</td><td class="mono">4</td><td class="mono">0</td><td class="mono">0</td><td class="mono">147</td><td class="mono">80</td><td class="mono">0</td><td class="mono">60.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">fleet_max_temp_c</td><td class="mono">12</td><td class="mono">0</td><td class="mono">1</td><td class="mono">138</td><td class="mono">80</td><td class="mono">0</td><td class="mono">15.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">fleet_mean_rpm</td><td class="mono">11</td><td class="mono">0</td><td class="mono">0</td><td class="mono">140</td><td class="mono">80</td><td class="mono">0</td><td class="mono">15.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">rapl_fleet_pkg_w</td><td class="mono">20</td><td class="mono">0</td><td class="mono">0</td><td class="mono">209</td><td class="mono">2</td><td class="mono">0</td><td class="mono">12.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">rapl_fleet_psys_w</td><td class="mono">20</td><td class="mono">0</td><td class="mono">0</td><td class="mono">209</td><td class="mono">2</td><td class="mono">0</td><td class="mono">12.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">ups.apc_1500.realpower_w</td><td class="mono">0</td><td class="mono">20</td><td class="mono">0</td><td class="mono">209</td><td class="mono">2</td><td class="mono">0</td><td class="mono">12.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">ups.apc_1500_2.realpower_w</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">231</td><td class="mono">0</td><td class="mono">N/A</td><td><span class="badge sev-bg-warning">STALE/GAP</span></td></tr><tr><td class="mono">ups.cyberpower_1500.realpower_w</td><td class="mono">20</td><td class="mono">0</td><td class="mono">0</td><td class="mono">209</td><td class="mono">2</td><td class="mono">0</td><td class="mono">12.0s</td><td><span class="badge sev-bg-info">OK</span></td></tr><tr><td class="mono">ups.smart_battery.realpower_w</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">231</td><td class="mono">0</td><td class="mono">N/A</td><td><span class="badge sev-bg-warning">STALE/GAP</span></td></tr></tbody>
+  </table>
+</div>
+
+<script id="fr-payload" type="application/json">{"n_steps":231,"pad_l":74,"plot_w":940,"svg_w":1040,"grid_hms":["05:21:25","05:21:26","05:21:27","05:21:28","05:21:29","05:21:30","05:21:31","05:21:32","05:21:33","05:21:34","05:21:35","05:21:36","05:21:37","05:21:38","05:21:39","05:21:40","05:21:41","05:21:42","05:21:43","05:21:44","05:21:45","05:21:46","05:21:47","05:21:48","05:21:49","05:21:50","05:21:51","05:21:52","05:21:53","05:21:54","05:21:55","05:21:56","05:21:57","05:21:58","05:21:59","05:22:00","05:22:01","05:22:02","05:22:03","05:22:04","05:22:05","05:22:06","05:22:07","05:22:08","05:22:09","05:22:10","05:22:11","05:22:12","05:22:13","05:22:14","05:22:15","05:22:16","05:22:17","05:22:18","05:22:19","05:22:20","05:22:21","05:22:22","05:22:23","05:22:24","05:22:25","05:22:26","05:22:27","05:22:28","05:22:29","05:22:30","05:22:31","05:22:32","05:22:33","05:22:34","05:22:35","05:22:36","05:22:37","05:22:38","05:22:39","05:22:40","05:22:41","05:22:42","05:22:43","05:22:44","05:22:45","05:22:46","05:22:47","05:22:48","05:22:49","05:22:50","05:22:51","05:22:52","05:22:53","05:22:54","05:22:55","05:22:56","05:22:57","05:22:58","05:22:59","05:23:00","05:23:01","05:23:02","05:23:03","05:23:04","05:23:05","05:23:06","05:23:07","05:23:08","05:23:09","05:23:10","05:23:11","05:23:12","05:23:13","05:23:14","05:23:15","05:23:16","05:23:17","05:23:18","05:23:19","05:23:20","05:23:21","05:23:22","05:23:23","05:23:24","05:23:25","05:23:26","05:23:27","05:23:28","05:23:29","05:23:30","05:23:31","05:23:32","05:23:33","05:23:34","05:23:35","05:23:36","05:23:37","05:23:38","05:23:39","05:23:40","05:23:41","05:23:42","05:23:43","05:23:44","05:23:45","05:23:46","05:23:47","05:23:48","05:23:49","05:23:50","05:23:51","05:23:52","05:23:53","05:23:54","05:23:55","05:23:56","05:23:57","05:23:58","05:23:59","05:24:00","05:24:01","05:24:02","05:24:03","05:24:04","05:24:05","05:24:06","05:24:07","05:24:08","05:24:09","05:24:10","05:24:11","05:24:12","05:24:13","05:24:14","05:24:15","05:24:16","05:24:17","05:24:18","05:24:19","05:24:20","05:24:21","05:24:22","05:24:23","05:24:24","05:24:25","05:24:26","05:24:27","05:24:28","05:24:29","05:24:30","05:24:31","05:24:32","05:24:33","05:24:34","05:24:35","05:24:36","05:24:37","05:24:38","05:24:39","05:24:40","05:24:41","05:24:42","05:24:43","05:24:44","05:24:45","05:24:46","05:24:47","05:24:48","05:24:49","05:24:50","05:24:51","05:24:52","05:24:53","05:24:54","05:24:55","05:24:56","05:24:57","05:24:58","05:24:59","05:25:00","05:25:01","05:25:02","05:25:03","05:25:04","05:25:05","05:25:06","05:25:07","05:25:08","05:25:09","05:25:10","05:25:11","05:25:12","05:25:13","05:25:14","05:25:15"],"offsets_s":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230],"ft":[null,null,null,null,null,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.0,63.2,63.4,63.6,84.0,64.0,65.1,66.1,67.4,68.9,70.3,71.8,73.3,74.8,76.4,78.0,79.6,81.2,82.8,84.4,86.0,90.0,85.2,84.8,84.4,84.0,84.2,84.7,85.3,85.8,86.3,86.9,87.4,87.9,88.5,89.0,87.5,85.9,84.4,82.9,81.3,79.8,78.3,76.7,75.2,74.3,73.5,72.6,71.7,70.9,70.0,69.5,69.1,68.6,68.8,69.0,69.2,69.4,69.6,69.8,70.0,70.2,70.4,70.6,70.8,71.0,71.1,71.3,71.4,71.5,71.7,71.8,71.9,72.1,72.2,72.3,72.5,72.6,72.7,72.9,73.0,72.4,71.8,71.2,70.6,70.0,69.4,68.8,68.2,67.6,67.0,66.4,65.8,65.5,65.7,66.0,65.7,65.3,65.0,64.7,64.3,64.0,63.9,64.1,64.2,64.3,64.5,64.6,64.7,64.9,65.0,65.2,65.4,65.6,65.8,66.0,66.2,66.4,66.6,66.8,67.0,67.2,67.4,67.6,67.8,68.0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"fts":"?????MIIIIIIIIIIIIIIMIIIIIIIIIIIIIMMIIIIIIIIIIIIIIMNIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIM???????????????????????????????????????????????????????????????????????????","ftg":[null,null,null,null,null,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,0,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,0,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,1,2,3,4,5,6,7,7,6,5,4,3,2,1,0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"fhh":[null,null,null,null,null,"node5","node6","node6","node6","node6","node6","node6","node6","node6","node6","node6","node6","node6","node6","node6","bm-qbm01","node6","node6","node6","node6","node6","node6","node6","node6","node6","node5","node5","node5","node5","bm-qbm01","node5","node5","node5","node6","node6","node6","node6","node6","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","node17","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm03","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm01","bm-qbm02","bm-qbm02","bm-qbm02","bm-qbm02","bm-qbm02","bm-qbm02","bm-qbm02","bm-qbm02","bm-qbm02","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5","node5",null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"fr":[null,null,null,null,null,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1680.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1681.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1683.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,1682.0,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"frs":"?????MIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIMIIIIIIIIIIIIIIM???????????????????????????????????????????????????????????????????????????","rp":[212.4,212.5,212.7,212.8,213.0,213.1,213.3,213.4,213.6,213.7,213.9,214.0,214.2,214.0,213.9,213.8,213.6,213.5,213.3,213.2,213.1,212.9,212.8,212.7,212.5,237.6,262.6,287.6,312.6,337.6,362.6,387.6,412.6,437.6,462.6,487.6,512.6,538.9,565.1,591.4,617.7,644.0,670.2,696.5,722.8,749.1,775.3,801.6,827.9,813.5,799.1,784.6,770.2,755.8,741.4,727.0,712.6,698.1,683.7,669.3,654.9,629.1,603.2,577.4,551.5,525.7,499.9,474.0,448.2,422.4,396.5,370.7,344.8,334.8,324.7,314.6,304.6,294.5,284.4,274.4,264.3,254.2,244.1,234.1,224.0,223.8,223.5,223.3,223.0,222.8,222.6,222.3,222.1,221.8,221.6,221.3,221.1,220.9,220.8,220.6,220.5,220.3,220.2,220.0,219.8,219.7,219.5,219.4,219.2,219.2,219.1,219.1,219.0,219.0,219.0,218.9,218.9,218.8,218.8,218.8,218.7,218.6,218.5,218.4,218.3,218.2,218.1,218.0,217.9,217.8,217.7,217.6,217.5,217.4,217.3,217.2,217.0,216.9,216.8,216.7,216.6,216.5,216.3,216.2,216.1,216.2,216.3,216.4,216.5,216.7,216.8,216.9,217.0,217.1,217.2,217.3,217.4,217.3,217.3,217.2,217.2,217.1,217.1,217.0,216.9,216.9,216.8,216.8,216.7,216.7,216.7,216.7,216.6,216.6,216.6,216.6,216.5,216.5,216.5,216.5,216.4,216.5,216.6,216.7,216.8,216.9,217.0,217.1,217.2,217.3,217.3,217.4,217.5,217.4,217.2,217.1,217.0,216.8,216.7,216.6,216.4,216.3,216.2,216.0,215.9,215.8,215.8,215.7,215.7,215.6,215.6,215.5,215.5,215.4,215.3,215.3,215.2,215.3,215.4,215.5,215.6,215.6,215.7,215.8,215.9,215.9,216.0,216.1,216.2,null,null],"rps":"MIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIM??","rpg":[0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,null,null],"rk":[91.5,91.6,91.7,91.7,91.8,91.9,92.0,92.1,92.2,92.2,92.3,92.4,92.5,92.4,92.4,92.3,92.2,92.2,92.1,92.1,92.0,92.0,91.9,91.9,91.8,108.7,125.7,142.6,159.5,176.4,193.4,210.3,227.2,244.2,261.1,278.0,294.9,312.8,330.6,348.4,366.2,384.0,401.9,419.7,437.5,455.3,473.1,491.0,508.8,499.1,489.4,479.7,470.0,460.3,450.6,440.9,431.2,421.6,411.9,402.2,392.5,375.0,357.5,339.9,322.4,304.9,287.4,269.9,252.4,234.9,217.4,199.8,182.3,175.4,168.5,161.6,154.6,147.7,140.8,133.8,126.9,120.0,113.1,106.1,99.2,99.0,98.8,98.6,98.4,98.2,98.0,97.8,97.6,97.4,97.2,97.0,96.8,96.7,96.6,96.5,96.4,96.2,96.1,96.0,95.9,95.8,95.7,95.5,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.4,95.3,95.3,95.2,95.2,95.1,95.1,95.0,95.0,94.9,94.9,94.8,94.7,94.6,94.5,94.4,94.3,94.2,94.1,94.0,93.8,93.7,93.6,93.5,93.6,93.7,93.8,93.9,93.9,94.0,94.1,94.2,94.3,94.4,94.5,94.5,94.5,94.4,94.4,94.3,94.3,94.2,94.2,94.1,94.0,94.0,93.9,93.9,93.9,93.9,93.9,93.9,93.9,93.9,93.9,93.9,94.0,94.0,94.0,94.0,94.0,94.1,94.1,94.2,94.2,94.2,94.3,94.3,94.4,94.4,94.4,94.5,94.4,94.3,94.2,94.1,94.0,94.0,93.9,93.8,93.7,93.6,93.5,93.4,93.4,93.4,93.4,93.4,93.4,93.4,93.3,93.3,93.3,93.3,93.3,93.3,93.3,93.4,93.4,93.4,93.5,93.5,93.6,93.6,93.6,93.7,93.7,93.8,null,null],"jobs":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,16,16,16,16,16,15,15,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,15,15,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"ups":{"apc_1500":{"source":"estimated","w":[441.1,439.7,438.3,436.8,435.4,433.9,432.5,431.1,429.6,428.2,426.7,425.3,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,432.5,441.1,449.8,458.4,467.1,475.8,484.4,493.1,501.7,510.4,519.0,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,527.6,519.0,510.4,501.7,493.1,484.4,475.8,467.1,458.4,449.8,441.1,432.5,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,426.0,428.2,430.3,432.5,434.7,436.8,439.0,441.1,443.3,445.5,447.6,449.8,449.8,449.8,449.8,449.8,449.8,449.8,449.8,449.8,449.8,449.8,449.8,449.8,448.4,446.9,445.5,444.0,442.6,441.1,439.7,438.3,436.8,435.4,433.9,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,432.5,433.2,433.9,434.7,435.4,436.1,436.8,437.5,438.3,439.0,439.7,440.4,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,441.1,439.7,438.3,436.8,435.4,433.9,432.5,431.1,429.6,428.2,426.7,425.3,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,423.9,null,null],"ws":"EIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIEIIIIIIIIIIIE??","wg":[0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,null,null],"v":[114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,113.8,113.7,113.5,113.3,113.2,113.0,112.8,112.7,112.5,112.3,112.2,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.0,112.2,112.3,112.5,112.7,112.8,113.0,113.2,113.3,113.5,113.7,113.8,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,null,null]},"cyberpower_1500":{"source":"measured","w":[523.0,522.2,521.5,520.8,520.0,519.2,518.5,517.8,517.0,516.2,515.5,514.8,514.0,514.8,515.7,516.5,517.3,518.2,519.0,519.8,520.7,521.5,522.3,523.2,524.0,524.2,524.5,524.8,525.0,525.2,525.5,525.8,526.0,526.2,526.5,526.8,527.0,526.5,526.0,525.5,525.0,524.5,524.0,523.5,523.0,522.5,522.0,521.5,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.0,521.2,521.3,521.5,521.7,521.8,522.0,522.2,522.3,522.5,522.7,522.8,523.0,525.2,527.5,529.8,532.0,534.2,536.5,538.8,541.0,543.2,545.5,547.8,550.0,547.2,544.5,541.8,539.0,536.2,533.5,530.8,528.0,525.2,522.5,519.8,517.0,517.3,517.7,518.0,518.3,518.7,519.0,519.3,519.7,520.0,520.3,520.7,521.0,521.9,522.8,523.8,524.7,525.6,526.5,527.4,528.3,529.2,530.2,531.1,532.0,532.0,532.0,532.0,532.0,532.0,532.0,532.0,532.0,532.0,532.0,532.0,532.0,533.8,535.7,537.5,539.3,541.2,543.0,544.8,546.7,548.5,550.3,552.2,554.0,551.0,548.0,545.0,542.0,539.0,536.0,533.0,530.0,527.0,524.0,521.0,518.0,519.2,520.3,521.5,522.7,523.8,525.0,526.2,527.3,528.5,529.7,530.8,532.0,530.9,529.8,528.8,527.7,526.6,525.5,524.4,523.3,522.2,521.2,520.1,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.0,519.1,519.2,519.2,519.3,519.4,519.5,519.6,519.7,519.8,519.8,519.9,520.0,519.9,519.8,519.8,519.7,519.6,519.5,519.4,519.3,519.2,519.2,519.1,519.0,519.5,520.0,520.5,521.0,521.5,522.0,522.5,523.0,523.5,524.0,524.5,525.0,null,null],"ws":"MIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIMIIIIIIIIIIIM??","wg":[0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,1,2,3,4,5,6,5,4,3,2,1,0,null,null],"v":[115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,114.9,114.8,114.8,114.7,114.6,114.5,114.4,114.3,114.2,114.2,114.1,114.0,113.9,113.8,113.8,113.7,113.6,113.5,113.4,113.3,113.2,113.2,113.1,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.0,113.2,113.3,113.5,113.7,113.8,114.0,114.2,114.3,114.5,114.7,114.8,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,114.9,114.8,114.8,114.7,114.6,114.5,114.4,114.3,114.2,114.2,114.1,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.0,114.1,114.2,114.2,114.3,114.4,114.5,114.6,114.7,114.8,114.8,114.9,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,115.0,114.9,114.8,114.8,114.7,114.6,114.5,114.4,114.3,114.2,114.2,114.1,114.0,null,null]}},"events":[{"idx":27,"title":"PR #996 mono-ci 16-shard burst started"},{"idx":34,"title":"Last healthy guard heartbeat (bm-qbm01=84.0\u00b0C, 1\u00b0C under limit)"},{"idx":48,"title":"QBM8 RAPL PSYS peaked at 827.9 W (+615.5 W); CP1500 read -3.0 W"},{"idx":51,"title":"Triple \u003e=85\u00b0C thermal breach triggered recontainment"},{"idx":67,"title":"Recontainment complete: 48 -\u003e 0 runners (kill_internal_s=15.045s, status=3)"},{"idx":84,"title":"CP1500 realpower finally spiked to 550.0 W (+26 W) 36s after peak"},{"idx":228,"title":"smart_battery (GM800) single-sample OB DISCHRG blip at 99.0%"}],"jumps":{"peak_temp_idx":51,"peak_psys_idx":48,"kill_idx":67}}</script>
+<script>
+(function() {
+  "use strict";
+  const rawEl = document.getElementById("fr-payload");
+  if (!rawEl) return;
+  const DATA = JSON.parse(rawEl.textContent || "{}");
+  const N = DATA.n_steps || 1;
+  const slider = document.getElementById("time-slider");
+  const clockEl = document.getElementById("hud-clock");
+  const tempEl = document.getElementById("hud-temp");
+  const rpmEl = document.getElementById("hud-rpm");
+  const raplEl = document.getElementById("hud-rapl");
+  const upsEl = document.getElementById("hud-ups");
+  const jobsEl = document.getElementById("hud-jobs");
+  const eventEl = document.getElementById("hud-event");
+  const playBtn = document.getElementById("btn-play");
+
+  let curIdx = 0;
+  let timerId = null;
+
+  const STATE_NAME = {
+    M: "measured", E: "estimated", N: "inferred",
+    I: "interpolated", H: "held", "?": "missing", Q: "quarantined"
+  };
+
+  function makePill(code, gap) {
+    const state = STATE_NAME[code] || "missing";
+    const sp = document.createElement("span");
+    sp.className = "state-pill st-" + state;
+    let txt = state.toUpperCase();
+    if ((state === "interpolated" || state === "held") && typeof gap === "number") {
+      txt += " (±" + gap + "s)";
+    }
+    sp.textContent = txt;
+    return sp;
+  }
+
+  function setHudVal(container, text, code, gap) {
+    container.textContent = "";
+    const span = document.createElement("span");
+    span.textContent = text;
+    container.appendChild(span);
+    if (code) container.appendChild(makePill(code, gap));
+  }
+
+  function xForIdx(idx) {
+    if (N <= 1) return DATA.pad_l;
+    return DATA.pad_l + (idx / (N - 1)) * DATA.plot_w;
+  }
+
+  function setIdx(idx) {
+    curIdx = Math.max(0, Math.min(N - 1, Math.round(idx)));
+    slider.value = String(curIdx);
+    const x = xForIdx(curIdx);
+    for (let t = 0; t < 5; t++) {
+      const line = document.getElementById("cursor-" + t);
+      if (line) {
+        line.setAttribute("x1", x.toFixed(1));
+        line.setAttribute("x2", x.toFixed(1));
+      }
+    }
+    const utc = DATA.grid_hms[curIdx] || "";
+    const off = DATA.offsets_s[curIdx] || 0;
+    clockEl.textContent = utc + " (t+" + off + "s)";
+
+    const tv = DATA.ft[curIdx];
+    const ts = DATA.fts.charAt(curIdx) || "?";
+    const tg = DATA.ftg[curIdx];
+    const hh = DATA.fhh[curIdx] || "";
+    setHudVal(tempEl, tv === null ? "MISSING" : tv.toFixed(1) + "°C " + hh, ts, tg);
+
+    const rv = DATA.fr[curIdx];
+    const rs = DATA.frs.charAt(curIdx) || "?";
+    setHudVal(rpmEl, rv === null ? "MISSING" : Math.round(rv) + " RPM", rs, null);
+
+    const pv = DATA.rp[curIdx];
+    const ps = DATA.rps.charAt(curIdx) || "?";
+    const pg = DATA.rpg[curIdx];
+    const kv = DATA.rk[curIdx];
+    const raplTxt = (pv === null ? "MISSING" : pv.toFixed(1) + "W") + " / " + (kv === null ? "--" : kv.toFixed(1) + "W");
+    setHudVal(raplEl, raplTxt, ps, pg);
+
+    const upsNames = Object.keys(DATA.ups || {}).sort();
+    const uParts = [];
+    let primaryUpsCode = "?";
+    let primaryUpsGap = null;
+    for (let i = 0; i < upsNames.length; i++) {
+      const uname = upsNames[i];
+      const u = DATA.ups[uname];
+      const wv = u.w[curIdx];
+      const ws = u.ws.charAt(curIdx) || "?";
+      if (wv !== null) {
+        uParts.push(uname.replace("cyberpower_", "CP").replace("apc_", "APC") + ":" + Math.round(wv) + "W");
+        if (primaryUpsCode === "?") {
+          primaryUpsCode = ws;
+          primaryUpsGap = u.wg[curIdx];
+        }
+      }
+    }
+    setHudVal(upsEl, uParts.length ? uParts.join(" · ") : "MISSING", primaryUpsCode, primaryUpsGap);
+
+    jobsEl.textContent = String(DATA.jobs[curIdx] || 0) + " running";
+
+    const evMatches = (DATA.events || []).filter(function(e) { return Math.abs(e.idx - curIdx) <= 1; });
+    eventEl.textContent = evMatches.length ? evMatches.map(function(e) { return e.title; }).join(" | ") : "None";
+
+    document.querySelectorAll(".ev-row").forEach(function(row) {
+      const rIdx = Number(row.getAttribute("data-jump-idx"));
+      row.classList.toggle("active-ev", Math.abs(rIdx - curIdx) <= 1);
+    });
+  }
+
+  function idxFromSvgEvent(svg, evt) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return curIdx;
+    const svgX = ((evt.clientX - rect.left) / rect.width) * DATA.svg_w;
+    const frac = (svgX - DATA.pad_l) / DATA.plot_w;
+    return Math.round(Math.max(0, Math.min(1, frac)) * (N - 1));
+  }
+
+  let dragging = false;
+  document.querySelectorAll(".track-svg").forEach(function(svg) {
+    svg.addEventListener("pointerdown", function(evt) {
+      if (evt.target && evt.target.classList && evt.target.classList.contains("ev-dot")) return;
+      dragging = true;
+      setIdx(idxFromSvgEvent(svg, evt));
+    });
+    svg.addEventListener("pointermove", function(evt) {
+      if (dragging || evt.buttons === 1) {
+        setIdx(idxFromSvgEvent(svg, evt));
+      }
+    });
+  });
+  window.addEventListener("pointerup", function() { dragging = false; });
+
+  slider.addEventListener("input", function() { setIdx(Number(slider.value)); });
+  document.getElementById("btn-prev").addEventListener("click", function() { setIdx(curIdx - 1); });
+  document.getElementById("btn-next").addEventListener("click", function() { setIdx(curIdx + 1); });
+  document.getElementById("btn-jump-psys").addEventListener("click", function() { setIdx(DATA.jumps.peak_psys_idx); });
+  document.getElementById("btn-jump-temp").addEventListener("click", function() { setIdx(DATA.jumps.peak_temp_idx); });
+  document.getElementById("btn-jump-kill").addEventListener("click", function() { setIdx(DATA.jumps.kill_idx); });
+
+  function togglePlay() {
+    if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+      playBtn.textContent = "Play";
+      return;
+    }
+    playBtn.textContent = "Pause";
+    timerId = window.setInterval(function() {
+      setIdx((curIdx + 1) % N);
+    }, 120);
+  }
+  playBtn.addEventListener("click", togglePlay);
+
+  document.querySelectorAll("[data-jump-idx], .ev-dot").forEach(function(el) {
+    const jump = function() {
+      const attr = el.getAttribute("data-jump-idx") || el.getAttribute("data-idx");
+      if (attr !== null) setIdx(Number(attr));
+    };
+    el.addEventListener("click", jump);
+    el.addEventListener("keydown", function(evt) {
+      if (evt.key === "Enter" || evt.key === " ") { evt.preventDefault(); jump(); }
+    });
+  });
+
+  document.querySelectorAll("[data-host-filter]").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      const sel = btn.getAttribute("data-host-filter");
+      document.querySelectorAll("[data-host-filter]").forEach(function(b) {
+        b.classList.toggle("active", b === btn);
+      });
+      document.querySelectorAll(".host-trace").forEach(function(tr) {
+        const h = tr.getAttribute("data-host");
+        tr.classList.toggle("dimmed", sel !== "ALL" && h !== sel);
+      });
+    });
+  });
+
+  window.addEventListener("keydown", function(evt) {
+    if (evt.key === "ArrowLeft") { setIdx(curIdx - 1); }
+    else if (evt.key === "ArrowRight") { setIdx(curIdx + 1); }
+    else if (evt.key === " " && document.activeElement === document.body) {
+      evt.preventDefault();
+      togglePlay();
+    }
+  });
+
+  setIdx(DATA.jumps.peak_temp_idx || 0);
+})();
+</script>
+</body>
+</html>

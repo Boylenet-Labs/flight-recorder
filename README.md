@@ -1,0 +1,53 @@
+# Boylenet Flight Recorder & Causal Timeline Reconstructor (`bd-flight-recorder`)
+
+Pure Python stdlib (`dependencies = []`, Python `>=3.11`) forensic flight recorder that ingests, time-aligns, analyzes, diffs, and visualizes multi-track infrastructure telemetry bundles with explicit provenance accounting (`measured` vs `estimated` vs `inferred` vs `interpolated` vs `missing` vs `quarantined`).
+
+## Capabilities
+
+1. **Multi-Track Causal Timeline Ingestor & Time-Aligner (`timeline.py`)**
+   - Ingests QBM CPU thermal & fan PWM/RPM series (with separate guard SSH probe overlays), auxiliary telemetry sensors, RAPL `pkg` and `psys` power, NUT UPS telemetry (`apc_1500`, `cyberpower_1500`, `smart_battery`, etc.), runner job execution spans (half-open `[start, end)`), and discrete systemd/guard trip events.
+   - Aligns irregular cadences (e.g., 12 s RAPL/UPS, 15 s Prometheus, 1 s CI job spans) onto a unified 1-second grid using bounded interpolation (`max_interp_gap_s`), never bridging across explicit missing/quarantined gaps and never silently zero-filling missing intervals.
+
+2. **Causal Anomaly Detector & Chain Reconstructor (`anomalies.py`)**
+   - `MANUAL_PWM_FAN_LOCK`: Flags hosts held at `pwm1_enable=1` with flat fan RPM while CPU temperature actively climbs (with a negative-control guard so intentional 100% full-speed overrides keeping temps below ceiling do not false-positive).
+   - `FROZEN_TELEMETRY_SENSOR`: Flags zero-variance auxiliary or primary sensors during an active host/fleet thermal or RAPL power ramp, as well as quarantined/out-of-range probes (while keeping genuinely idle sensors clean).
+   - `UPS_METER_LAG` & `UPS_TELEMETRY_GAP`: Computes exact Pearson cross-correlation `r(lag)` against fast RAPL `psys` load, plus burst-peak `ΔW`, input voltage sag, first delayed spike lag, and peer UPS lag delta.
+   - `KILL_SLA_BREACH` & `THERMAL_THRESHOLD_BREACH`: Evaluates guard containment `kill_internal_s > 2.0s` SLA compliance, quantifies excess RAPL heat (`kJ`) dissipated during the overrun, and synthesizes numbered causal chain stages.
+
+3. **Dual Output Renderers (`terminal.py`, `html_renderer.py`)**
+   - Terminal sparklines (Unicode or `--ascii`) + anomaly diagnostics + UPS lag table + aligned second-by-second causal table (`M`/`E`/`N`/`I`/`?`/`Q` sample tags).
+   - Self-contained, **zero-network** interactive HTML scrubber (`Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'`, zero external CDN/JS/fonts/URLs, strict XSS escaping) with 5 synchronized SVG tracks, host trace filters, clickable event markers, causal chain jump cards, and explicit visual glyphs for measured, estimated, inferred, interpolated, and missing data.
+
+4. **Incident Diff Engine (`diff.py`)**
+   - Compares any two incident/canary windows across peak temperature delta (fleet + per-host), fan RPM response delta, peak RAPL PSYS delta, kill latency delta, UPS cross-correlation lag delta, and anomaly state transitions (`REGRESSION` / `IMPROVEMENT` / `MIXED` / `EQUIVALENT`).
+
+## Quick Usage
+
+```bash
+# Validate a bundle (with optional Rule 116 OPSEC hygiene gate)
+PYTHONPATH=src python3 -m bd_flight_recorder validate --check-opsec fixtures/q74_20261225T0522Z_replay.json
+
+# Terminal inspection (sparklines, anomalies, causal chain, second-by-second aligned table)
+PYTHONPATH=src python3 -m bd_flight_recorder inspect fixtures/q74_20261225T0522Z_replay.json
+
+# Render self-contained zero-network interactive HTML scrubber
+PYTHONPATH=src python3 -m bd_flight_recorder render-html fixtures/q74_20261225T0522Z_replay.json -o q74_flight_recorder_demo.html
+
+# Compare healthy Q71 c=16 baseline (5600 RPM) against Q74 thermal trip (1680 RPM PWM lock)
+PYTHONPATH=src python3 -m bd_flight_recorder diff fixtures/q71_20261225T0129Z_baseline.json fixtures/q74_20261225T0522Z_replay.json
+```
+
+## Included Sanitized Fixtures
+
+- `fixtures/q74_20261225T0522Z_replay.json`: Verified sanitized replay of the `2026-12-25T05:22:32Z` Q74-48 thermal recontainment (8× QBM1250 locked at `pwm1_enable=1, pwm1=128, 1666-1694 RPM`; `bm-qbm01` peaked at `90.0°C` with `+12` PROCHOT throttles; QBM8 RAPL PSYS surged `+615.5 W` to `827.89 W`; `apc_1500` responded at `lag=0s` `+103.8 W est`, while `cyberpower_1500` read `-3.0 W` at peak and lagged `+36..91 s`; `kill_internal_s = 15.045 s` vs `2.0 s` SLA, `clean_f1_zero=True`).
+- `fixtures/q71_20261225T0129Z_baseline.json`: Verified sanitized Q71 `c=16` healthy soak baseline (`2026-12-25T01:29Z`, `FanCtrlOvrd=Enabled`, `pwm1=255`, static `~5600 RPM` policy snapshots marked `estimated`, 8-host cohort summary job spans marked `inferred`, QBM8 RAPL PSYS full 8/8-cohort range `252.21..866.35 W` = `+614.1 W` with 3 single-host PSYS dropouts excluded as `missing`, peak `74.0°C`, `0` breaches, `21/21` passed) for side-by-side `diff` verification.
+- `q74_flight_recorder_demo.html`: Pre-rendered interactive zero-network flight recorder report generated directly from `fixtures/q74_20261225T0522Z_replay.json`.
+
+## Verification
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src pytest -p no:cacheprovider -q
+ruff check --no-cache .
+mypy --strict --no-incremental --cache-dir /dev/null src/bd_flight_recorder tests/
+sha256sum -c SHA256SUMS.txt
+```
