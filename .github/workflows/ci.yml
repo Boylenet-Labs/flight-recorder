@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and dev dependencies
+        # Pin mypy<2 until src/bd_flight_recorder/terminal.py:235 is updated for mypy 2.x.
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]" "mypy>=1.11,<2"
+
+      - name: Lint with ruff
+        run: ruff check --no-cache .
+
+      - name: Type-check with mypy
+        run: mypy --strict --no-incremental --cache-dir /dev/null src/bd_flight_recorder tests/
+
+      - name: Run tests
+        run: PYTHONDONTWRITEBYTECODE=1 pytest -p no:cacheprovider -v
+
+      - name: Validate sanitized fixtures with OPSEC check
+        run: |
+          bd-flight-recorder validate --check-opsec fixtures/q74_20261225T0522Z_replay.json
+          bd-flight-recorder validate --check-opsec fixtures/q71_20261225T0129Z_baseline.json
+
+      - name: Verify release artifact checksums
+        run: sha256sum -c SHA256SUMS.txt
