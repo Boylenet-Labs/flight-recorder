@@ -12,14 +12,14 @@ from .timeline import DIRECT_STATES, AlignedSeries, AlignedTimeline
 
 # Distinct high-contrast color palette (dark aerospace console theme).
 HOST_PALETTE = (
-    "#ff5c77",  # bm-qbm01 / hot rose
-    "#ff9f43",  # bm-qbm02 / amber
-    "#ffd166",  # bm-qbm03 / gold
-    "#4cc9f0",  # node15 / sky
-    "#f72585",  # node17 / magenta
-    "#80ed99",  # node3 / mint
-    "#a78bfa",  # node5 / violet
-    "#38bdf8",  # node6 / cyan
+    "#ff5c77",  # host-01 / hot rose
+    "#ff9f43",  # host-02 / amber
+    "#ffd166",  # host-03 / gold
+    "#4cc9f0",  # host-04 / sky
+    "#f72585",  # host-05 / magenta
+    "#80ed99",  # host-06 / mint
+    "#a78bfa",  # host-07 / violet
+    "#38bdf8",  # host-08 / cyan
 )
 
 SVG_W = 1040

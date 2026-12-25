@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
+import subprocess
 
 import pytest
 
@@ -15,6 +17,29 @@ FIXTURES_DIR = ROOT_DIR / "fixtures"
 Q74_FIXTURE = FIXTURES_DIR / "q74_20261225T0522Z_replay.json"
 Q71_FIXTURE = FIXTURES_DIR / "q71_20261225T0129Z_baseline.json"
 
+# Internal cluster hostnames (and runner names derived from them) must never ship.
+# Written with character classes so that this file cannot match its own pattern.
+INTERNAL_HOSTNAME_RE = re.compile(r"(?i)bm[-_]?qbm|qbm[-_]?0\d|node[-_]?\d|esxi[-_]?\d")
+
+
+def _tracked_files() -> list[pathlib.Path]:
+    """Every git-tracked file, or every source file when run outside a git checkout."""
+    if (ROOT_DIR / ".git").exists():
+        listing = subprocess.run(
+            ["git", "ls-files", "-z"], cwd=ROOT_DIR, check=True, capture_output=True, text=True
+        ).stdout
+        return [ROOT_DIR / name for name in listing.split("\0") if name]
+    generated = {"__pycache__", "build", "dist", "venv"}
+    return [
+        path
+        for path in sorted(ROOT_DIR.rglob("*"))
+        if path.is_file()
+        and not any(
+            part in generated or part.endswith(".egg-info") or (part.startswith(".") and part != ".gitignore")
+            for part in path.relative_to(ROOT_DIR).parts
+        )
+    ]
+
 
 def test_q74_fixture_real_incident_invariants() -> None:
     bundle = load_bundle(Q74_FIXTURE, check_opsec=True)
@@ -23,7 +48,7 @@ def test_q74_fixture_real_incident_invariants() -> None:
     sm = rep.summary_metrics
 
     assert sm["peak_temp_c"] == pytest.approx(90.0)
-    assert sm["peak_temp_host"] == "bm-qbm01"
+    assert sm["peak_temp_host"] == "host-01"
     assert sm["peak_rapl_psys_w"] == pytest.approx(827.89, abs=0.1)
     assert sm["delta_rapl_psys_w"] == pytest.approx(615.5, abs=0.1)
     assert sm["peak_active_jobs"] == 16
@@ -55,8 +80,8 @@ def test_q71_fixture_provenance_honesty_and_delta_alignment() -> None:
     prov_ids = {p.source_id for p in bundle.provenance}
     assert "prometheus_node_exporter" in prov_ids
     assert "q71_fan_policy_snapshot" in prov_ids
-    assert "q71_stage_g_soak_receipt" in prov_ids
-    assert "power_telemetry_jsonl_1_nut" in prov_ids
+    assert "q71_soak_receipt" in prov_ids
+    assert "power_log_1_nut" in prov_ids
 
     # Temps are measured, held/static fan RPM snapshots are explicitly estimated (never measured!)
     assert tl.fleet_max_temp_c.measured_count > 0
@@ -240,3 +265,41 @@ def test_deliverable_package_rule116_opsec_clean() -> None:
     assert len(files_to_scan) >= 15
     for fpath in files_to_scan:
         assert_opsec_clean(fpath.read_text(encoding="utf-8"), label=fpath.name)
+
+
+def test_internal_hostname_pattern_positive_and_negative_controls() -> None:
+    # Samples are assembled at runtime so that no literal hostname is committed.
+    leaked = (
+        "bm-q" + "bm99",
+        "BM_Q" + "BM99_c",
+        "qbm" + "-09",
+        "node" + "9",
+        "node-" + "99-runner-1",
+        "esxi" + "09_ilo",
+        "ESXi-" + "9",
+    )
+    for sample in leaked:
+        assert INTERNAL_HOSTNAME_RE.search(sample), sample
+    for sample in ("host-01", "hv-01", "synth-1", "QBM1250", "qbm_thermal", "qbm8_sum", "node_exporter"):
+        assert INTERNAL_HOSTNAME_RE.search(sample) is None, sample
+
+
+def test_tracked_files_contain_no_internal_hostnames() -> None:
+    files = _tracked_files()
+    scanned = {path.relative_to(ROOT_DIR).as_posix() for path in files}
+    assert {
+        "README.md",
+        "q74_flight_recorder_demo.html",
+        "fixtures/q71_20261225T0129Z_baseline.json",
+        "fixtures/q74_20261225T0522Z_replay.json",
+    } <= scanned
+
+    # Report path:line only, so a failing CI log never republishes the name.
+    offenders: list[str] = []
+    for path in files:
+        name = path.relative_to(ROOT_DIR).as_posix()
+        if INTERNAL_HOSTNAME_RE.search(name):
+            offenders.append(f"{name} (file name)")
+        lines = path.read_bytes().decode("utf-8", errors="replace").splitlines()
+        offenders += [f"{name}:{n}" for n, line in enumerate(lines, 1) if INTERNAL_HOSTNAME_RE.search(line)]
+    assert offenders == [], f"internal hostnames found at: {offenders[:20]}"

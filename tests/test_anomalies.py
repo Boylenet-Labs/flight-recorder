@@ -52,7 +52,7 @@ def test_pwm_lock_positive_control_manual_low_rpm_during_ramp() -> None:
         raw["tracks"]["qbm_thermal"].append(
             {
                 "ts": _ts(i * 15),
-                "host": "bm-qbm01",
+                "host": "host-01",
                 "temp_c": t_c,
                 "fan_rpm": rpm,
                 "pwm1": 128,
@@ -64,7 +64,7 @@ def test_pwm_lock_positive_control_manual_low_rpm_during_ramp() -> None:
     locks = rep.anomalies_by_code("MANUAL_PWM_FAN_LOCK")
     assert len(locks) == 1
     assert locks[0].severity == "critical"
-    assert locks[0].target == "bm-qbm01"
+    assert locks[0].target == "host-01"
     assert locks[0].evidence["temp_rise_c"] == pytest.approx(30.0)
     assert locks[0].evidence["rpm_delta"] == pytest.approx(3.0)
 
@@ -254,7 +254,7 @@ def test_kill_sla_breach_positive_and_negative_controls() -> None:
             "event_id": "kill-slow",
             "ts": _ts(30),
             "kind": "systemd_trip_recontained",
-            "service": "bd-q74-48-guard.service",
+            "service": "thermal-guard.service",
             "severity": "critical",
             "title": "Slow recontainment",
             "detail": "Took 15.045s",
@@ -276,7 +276,7 @@ def test_kill_sla_breach_positive_and_negative_controls() -> None:
             "event_id": "kill-fast",
             "ts": _ts(30),
             "kind": "systemd_trip_recontained",
-            "service": "bd-q74-48-guard.service",
+            "service": "thermal-guard.service",
             "severity": "info",
             "title": "Fast recontainment",
             "detail": "Took 1.088s",

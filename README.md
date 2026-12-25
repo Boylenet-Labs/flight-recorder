@@ -39,14 +39,14 @@ PYTHONPATH=src python3 -m bd_flight_recorder diff fixtures/q71_20261225T0129Z_ba
 
 ## Included Sanitized Fixtures
 
-- `fixtures/q74_20261225T0522Z_replay.json`: Verified sanitized replay of the `2026-12-25T05:22:32Z` Q74-48 thermal recontainment (8× QBM1250 locked at `pwm1_enable=1, pwm1=128, 1666-1694 RPM`; `bm-qbm01` peaked at `90.0°C` with `+12` PROCHOT throttles; QBM8 RAPL PSYS surged `+615.5 W` to `827.89 W`; `apc_1500` responded at `lag=0s` `+103.8 W est`, while `cyberpower_1500` read `-3.0 W` at peak and lagged `+36..91 s`; `kill_internal_s = 15.045 s` vs `2.0 s` SLA, `clean_f1_zero=True`).
+- `fixtures/q74_20261225T0522Z_replay.json`: Verified sanitized replay of the `2026-12-25T05:22:32Z` Q74-48 thermal recontainment (8× QBM1250 locked at `pwm1_enable=1, pwm1=128, 1666-1694 RPM`; `host-01` peaked at `90.0°C` with `+12` PROCHOT throttles; QBM8 RAPL PSYS surged `+615.5 W` to `827.89 W`; `apc_1500` responded at `lag=0s` `+103.8 W est`, while `cyberpower_1500` read `-3.0 W` at peak and lagged `+36..91 s`; `kill_internal_s = 15.045 s` vs `2.0 s` SLA, `clean_f1_zero=True`).
 - `fixtures/q71_20261225T0129Z_baseline.json`: Verified sanitized Q71 `c=16` healthy soak baseline (`2026-12-25T01:29Z`, `FanCtrlOvrd=Enabled`, `pwm1=255`, static `~5600 RPM` policy snapshots marked `estimated`, 8-host cohort summary job spans marked `inferred`, QBM8 RAPL PSYS full 8/8-cohort range `252.21..866.35 W` = `+614.1 W` with 3 single-host PSYS dropouts excluded as `missing`, peak `74.0°C`, `0` breaches, `21/21` passed) for side-by-side `diff` verification.
 - `q74_flight_recorder_demo.html`: Pre-rendered interactive zero-network flight recorder report generated directly from `fixtures/q74_20261225T0522Z_replay.json`.
 
 ## Verification
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src pytest -p no:cacheprovider -q
+PYTHONDONTWRITEBYTECODE=1 pytest -p no:cacheprovider -q
 ruff check --no-cache .
 mypy --strict --no-incremental --cache-dir /dev/null src/bd_flight_recorder tests/
 sha256sum -c SHA256SUMS.txt

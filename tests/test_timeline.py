@@ -48,12 +48,12 @@ def test_alignment_distinguishes_measured_interpolated_and_missing() -> None:
     raw = _minimal_bundle()
     # Samples at t=0, t=10 (bridged <= 30s), then t=55 (gap 45s > 30s -> must be missing!)
     raw["tracks"]["qbm_thermal"] = [
-        {"ts": "2026-12-25T05:00:00Z", "host": "node1", "temp_c": 50.0, "fan_rpm": 2000.0, "source": "s"},
-        {"ts": "2026-12-25T05:00:10Z", "host": "node1", "temp_c": 60.0, "fan_rpm": 2200.0, "source": "s"},
-        {"ts": "2026-12-25T05:00:55Z", "host": "node1", "temp_c": 70.0, "fan_rpm": 2400.0, "source": "s"},
+        {"ts": "2026-12-25T05:00:00Z", "host": "synth-1", "temp_c": 50.0, "fan_rpm": 2000.0, "source": "s"},
+        {"ts": "2026-12-25T05:00:10Z", "host": "synth-1", "temp_c": 60.0, "fan_rpm": 2200.0, "source": "s"},
+        {"ts": "2026-12-25T05:00:55Z", "host": "synth-1", "temp_c": 70.0, "fan_rpm": 2400.0, "source": "s"},
     ]
     tl = align_bundle(parse_bundle(raw))
-    pts = tl.qbm_hosts["node1"].temp_c.points
+    pts = tl.qbm_hosts["synth-1"].temp_c.points
 
     assert len(pts) == 61
     assert pts[0].state == "measured" and pts[0].value == 50.0
@@ -74,9 +74,9 @@ def test_alignment_distinguishes_measured_interpolated_and_missing() -> None:
 def test_alignment_does_not_bridge_across_explicit_missing_marker() -> None:
     raw = _minimal_bundle()
     raw["tracks"]["rapl_power"] = [
-        {"ts": "2026-12-25T05:00:00Z", "host": "node1", "pkg_watts": 20.0, "psys_watts": 40.0, "source": "s"},
-        {"ts": "2026-12-25T05:00:05Z", "host": "node1", "pkg_watts": None, "psys_watts": None, "source": "s", "quality": "missing"},
-        {"ts": "2026-12-25T05:00:10Z", "host": "node1", "pkg_watts": 60.0, "psys_watts": 100.0, "source": "s"},
+        {"ts": "2026-12-25T05:00:00Z", "host": "synth-1", "pkg_watts": 20.0, "psys_watts": 40.0, "source": "s"},
+        {"ts": "2026-12-25T05:00:05Z", "host": "synth-1", "pkg_watts": None, "psys_watts": None, "source": "s", "quality": "missing"},
+        {"ts": "2026-12-25T05:00:10Z", "host": "synth-1", "pkg_watts": 60.0, "psys_watts": 100.0, "source": "s"},
     ]
     tl = align_bundle(parse_bundle(raw))
     pts = tl.rapl_fleet_psys_w.points
@@ -94,8 +94,8 @@ def test_stale_telemetry_gap_flagged() -> None:
         thresholds={"stale_sample_gap_s": 30.0},
     )
     raw["tracks"]["rapl_power"] = [
-        {"ts": "2026-12-25T05:00:00Z", "host": "node1", "pkg_watts": 20.0, "psys_watts": 40.0, "source": "s"},
-        {"ts": "2026-12-25T05:01:30Z", "host": "node1", "pkg_watts": 25.0, "psys_watts": 45.0, "source": "s"},
+        {"ts": "2026-12-25T05:00:00Z", "host": "synth-1", "pkg_watts": 20.0, "psys_watts": 40.0, "source": "s"},
+        {"ts": "2026-12-25T05:01:30Z", "host": "synth-1", "pkg_watts": 25.0, "psys_watts": 45.0, "source": "s"},
     ]
     tl = align_bundle(parse_bundle(raw))
     assert tl.rapl_fleet_psys_w.is_stale is True
@@ -108,8 +108,8 @@ def test_runner_job_half_open_handoff_no_double_count() -> None:
         {
             "job_id": "j1",
             "name": "fast-lint",
-            "runner": "node1-monorepo-1",
-            "host": "node1",
+            "runner": "synth-1-runner-1",
+            "host": "synth-1",
             "started_utc": "2026-12-25T05:00:10Z",
             "completed_utc": "2026-12-25T05:00:20Z",
             "status": "completed",
@@ -119,8 +119,8 @@ def test_runner_job_half_open_handoff_no_double_count() -> None:
         {
             "job_id": "j2",
             "name": "shard-1",
-            "runner": "node1-monorepo-1",
-            "host": "node1",
+            "runner": "synth-1-runner-1",
+            "host": "synth-1",
             "started_utc": "2026-12-25T05:00:20Z",
             "completed_utc": "2026-12-25T05:00:40Z",
             "status": "completed",
@@ -234,8 +234,8 @@ def test_opsec_gate_blocks_secrets_ips_home_paths_and_service_tags() -> None:
     assert_opsec_clean(
         {
             "host": "host-" + "0000000",
-            "node": "bm-qbm01",
-            "ref": "receipt://q74/PHASE2_HOST_AND_8NODE_RECEIPT.json",
+            "node": "bm-" + "generic01",
+            "ref": "receipt://synthetic/PHASE2_ANTIDOT" + "9_SUMMARY.json",
         }
     )
 
