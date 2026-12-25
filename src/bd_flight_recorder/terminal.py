@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .anomalies import AnalysisReport
+from .anomalies import POWER_INCIDENT_CODES, AnalysisReport, ups_bank_summaries
 from .timeline import AlignedPoint, AlignedSeries
 
 UNICODE_BLOCKS = "▁▂▃▄▅▆▇█"
@@ -195,6 +195,33 @@ def render_terminal_report(
                 f"{dw:>9} {vs:>8} {sp:>9} {flag:<10}"
             )
 
+    # --- Power-coupled incidents (only when detected or a UPS/host mapping is declared) ---
+    coupling = sm.get("power_thermal_coupling", [])
+    if coupling or any(a.code in POWER_INCIDENT_CODES for a in report.anomalies):
+        lines.append("\n[UPS POWER INCIDENTS (worst direct reading per bank)]")
+        lines.append(
+            f"  {'UPS':<18} {'PeakLoad':>9} {'PeakW':>8} {'MinRuntime':>11}  Findings"
+        )
+        for bank in ups_bank_summaries(tl):
+            load = f"{bank.peak_load_pct:.1f}%" if bank.peak_load_pct is not None else "N/A"
+            watts = f"{bank.peak_watts:.0f}W" if bank.peak_watts is not None else "N/A"
+            runtime = f"{bank.min_runtime_s:.0f}s" if bank.min_runtime_s is not None else "N/A"
+            codes = sorted(
+                {
+                    a.code
+                    for a in report.anomalies
+                    if a.code in POWER_INCIDENT_CODES and a.evidence.get("ups_id") == bank.ups_id
+                }
+            )
+            lines.append(
+                f"  {bank.ups_id:<18} {load:>9} {watts:>8} {runtime:>11}  {', '.join(codes) or '-'}"
+            )
+        for c in coupling:
+            lines.append(
+                f"  coupling {c['ups_id']} -> {c['host']}: {c['status']} "
+                f"(paired={c['paired_samples']} unsynchronized={c['rejected_unsynchronized']})"
+            )
+
     # --- Detected Anomalies ---
     lines.append(f"\n[DETECTED ANOMALIES ({len(report.anomalies)})]")
     if not report.anomalies:
@@ -226,7 +253,7 @@ def render_terminal_report(
 
     # --- Aligned Second-by-Second Causal Table ---
     if include_table:
-        ups_keys = [
+        ups_keys: list[str] = [
             uid
             for uid in ("apc_1500", "cyberpower_1500")
             if uid in tl.ups_tracks

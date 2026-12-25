@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import pathlib
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,9 +17,15 @@ from bd_flight_recorder import (
     BundleValidationError,
     align_bundle,
     analyze_timeline,
+    assert_opsec_clean,
+    load_bundle,
     parse_bundle,
     render_html_report,
+    render_terminal_report,
+    verify_audit_chain_jsonl,
 )
+from bd_flight_recorder.anomalies import POWER_INCIDENT_CODES
+from bd_flight_recorder.cli import main
 from bd_flight_recorder.schema import TimelineEvent
 
 
@@ -451,3 +460,301 @@ def test_event_metrics_invalid_floats_and_non_positive_divisors_rejected() -> No
         assert b.evidence["sla_target_s"] == pytest.approx(2.0)
         assert b.evidence["ratio"] == pytest.approx(2.5)
     assert "<!DOCTYPE html>" in render_html_report(rep_prog_sla)
+
+
+# --- Power-coupled step-load incidents ---
+
+ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
+UPS_FIXTURE = ROOT_DIR / "fixtures" / "synthetic_multi_ups_probe_abort_replay.json"
+UPS_FIXTURE_AUDIT_HEAD = "2409441ff2ef3c91e8c5d969d963131bee1ec665ba78806ac4c689baeea0a432"
+
+
+def _ups(offset_s: int, **fields: Any) -> dict[str, Any]:
+    return {"ts": _ts(offset_s), "ups_id": "ups-bank-a", "source": "synth", **fields}
+
+
+def _abort(offset_s: int, ups_id: str = "ups-bank-a", quality: str = "measured") -> dict[str, Any]:
+    return {
+        "event_id": f"abort-{offset_s}",
+        "ts": _ts(offset_s),
+        "kind": "auto_abort",
+        "service": "probe",
+        "severity": "high",
+        "title": "Auto-abort",
+        "quality": quality,
+        "metrics": {"ups_id": ups_id},
+    }
+
+
+def _run(
+    ups: list[dict[str, Any]],
+    *,
+    events: list[dict[str, Any]] | None = None,
+    thresholds: dict[str, Any] | None = None,
+) -> Any:
+    raw = _base_bundle(180)
+    raw["tracks"]["ups"] = ups
+    raw["tracks"]["events"] = events or []
+    raw["thresholds"] = thresholds or {}
+    return analyze_timeline(align_bundle(parse_bundle(raw)))
+
+
+@pytest.mark.parametrize(
+    ("events", "after_pct", "severity", "abort_observed", "settled"),
+    [
+        ([_abort(12)], 40.0, "high", True, True),
+        ([], 40.0, "critical", False, False),
+        ([_abort(12)], 81.0, "critical", True, False),
+        ([_abort(12)], None, "critical", True, False),
+        ([_abort(12, "ups-bank-b")], 40.0, "critical", False, False),
+        ([_abort(12, quality="inferred")], 40.0, "critical", False, False),
+        ([_abort(40)], 40.0, "critical", False, False),
+        ([_abort(5)], 40.0, "critical", False, False),
+    ],
+)
+def test_load_surge_abort_outcomes(
+    events: list[dict[str, Any]],
+    after_pct: float | None,
+    severity: str,
+    abort_observed: bool,
+    settled: bool,
+) -> None:
+    rows = [_ups(0, load_pct=40.0), _ups(10, load_pct=82.0), _ups(15, load_pct=after_pct)]
+    [found] = _run(rows, events=events).anomalies_by_code("UPS_LOAD_SURGE_ABORT")
+    assert found.severity == severity
+    assert found.evidence["abort_observed"] is abort_observed
+    assert found.evidence["settled"] is settled
+
+
+def test_load_ceiling_boundary_watt_ceiling_and_episodes() -> None:
+    code = "UPS_LOAD_SURGE_ABORT"
+    assert not _run([_ups(0, load_pct=79.9)]).anomalies_by_code(code)
+    assert _run([_ups(0, load_pct=80.0)]).anomalies_by_code(code)
+    watts = [_ups(0, realpower_watts=900.0)]
+    assert not _run(watts).anomalies_by_code(code)
+    assert _run(watts, thresholds={"ups_load_ceiling_w": 850.0}).anomalies_by_code(code)
+    # A gap in telemetry does not split one surge; a measured recovery does.
+    rows = [_ups(0, load_pct=85.0), _ups(5, load_pct=None), _ups(10, load_pct=85.0)]
+    assert len(_run(rows).anomalies_by_code(code)) == 1
+    rows[1] = _ups(5, load_pct=20.0)
+    assert len(_run(rows).anomalies_by_code(code)) == 2
+
+
+def test_load_surge_abort_isolated_across_episodes() -> None:
+    rows = [
+        _ups(0, load_pct=85.0),
+        _ups(3, load_pct=30.0),
+        _ups(6, load_pct=85.0),
+        _ups(9, load_pct=30.0),
+    ]
+    found = sorted(
+        _run(rows, events=[_abort(7)]).anomalies_by_code("UPS_LOAD_SURGE_ABORT"),
+        key=lambda a: a.offset_s or 0,
+    )
+    assert len(found) == 2
+    ep1, ep2 = found
+
+    assert ep1.offset_s == 0
+    assert ep1.severity == "critical"
+    assert ep1.evidence["abort_observed"] is False
+    assert ep1.evidence["abort_event_id"] is None
+    assert ep1.evidence["settled"] is False
+    assert ep1.evidence["settled_ts_utc"] is None
+
+    assert ep2.offset_s == 6
+    assert ep2.severity == "high"
+    assert ep2.evidence["abort_observed"] is True
+    assert ep2.evidence["abort_event_id"] == "abort-7"
+    assert ep2.evidence["abort_latency_s"] == pytest.approx(1.0)
+    assert ep2.evidence["settled"] is True
+    assert ep2.evidence["settled_ts_utc"] == _ts(9)
+    assert ep2.evidence["settled_load_pct"] == pytest.approx(30.0)
+
+    # An abort occurring after an episode has already recovered must not be attributed retroactively.
+    [late] = _run(
+        [_ups(0, load_pct=85.0), _ups(3, load_pct=30.0)],
+        events=[_abort(5)],
+    ).anomalies_by_code("UPS_LOAD_SURGE_ABORT")
+    assert late.severity == "critical"
+    assert late.evidence["abort_observed"] is False
+    assert late.evidence["abort_event_id"] is None
+    assert late.evidence["settled"] is False
+
+
+def test_load_surge_rejects_out_of_window_abort() -> None:
+    [found] = _run(
+        [_ups(178, load_pct=85.0)],
+        events=[_abort(181)],
+    ).anomalies_by_code("UPS_LOAD_SURGE_ABORT")
+    assert found.severity == "critical"
+    assert found.evidence["abort_observed"] is False
+    assert found.evidence["abort_event_id"] is None
+    assert found.evidence["settled"] is False
+
+
+def test_load_surge_rejects_out_of_window_settlement() -> None:
+    [found] = _run(
+        [_ups(175, load_pct=85.0), _ups(181, load_pct=30.0)],
+        events=[_abort(178)],
+    ).anomalies_by_code("UPS_LOAD_SURGE_ABORT")
+    assert found.severity == "critical"
+    assert found.evidence["abort_observed"] is True
+    assert found.evidence["abort_event_id"] == "abort-178"
+    assert found.evidence["settled"] is False
+    assert found.evidence["settled_ts_utc"] is None
+    assert found.evidence["settled_load_pct"] is None
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "gap_s", "reasons"),
+    [
+        (600.0, 390.0, 10, ["single_step_drop"]),
+        (600.0, 391.0, 10, None),
+        (600.0, 390.0, 90, None),
+        (200.0, 179.0, 10, ["below_reserve_floor"]),
+        (200.0, 180.0, 10, None),
+        (600.0, 100.0, 10, ["below_reserve_floor", "single_step_drop"]),
+    ],
+)
+def test_runtime_cliff_boundaries(
+    first: float, second: float, gap_s: int, reasons: list[str] | None
+) -> None:
+    rows = [_ups(0, runtime_s=first, load_pct=45.0), _ups(gap_s, runtime_s=second, load_pct=45.0)]
+    found = _run(rows).anomalies_by_code("UPS_RUNTIME_CLIFF")
+    assert [a.evidence["reasons"] for a in found] == ([reasons] if reasons else [])
+
+
+def test_runtime_cliff_low_battery_status_and_untrusted_samples() -> None:
+    code = "UPS_RUNTIME_CLIFF"
+    [found] = _run([_ups(0, status="OB LB", load_pct=30.0)]).anomalies_by_code(code)
+    assert found.severity == "critical"
+    for untrusted in (
+        {"runtime_s": 10.0, "quality": "quarantined"},
+        {"runtime_s": 10.0, "quality": "missing"},
+        {"runtime_s": 10.0, "runtime_quarantined": True},
+    ):
+        assert not _run([_ups(0, **untrusted)]).anomalies_by_code(code)
+    # Conflicting duplicates resolve to the worst case.
+    rows = [_ups(0, runtime_s=900.0), _ups(0, runtime_s=100.0)]
+    assert _run(rows).anomalies_by_code(code)
+
+
+def _coupling_bundle(temp_offset_s: int = 0) -> dict[str, Any]:
+    raw = _base_bundle(180)
+    raw["metadata"] = {"ups_hosts": {"ups-bank-a": ["host-01"]}}
+    for off, watts, temp in [(0, 300.0, 45.0), (20, 500.0, 58.0), (40, 500.0, 59.0)]:
+        raw["tracks"]["ups"].append(_ups(off, realpower_watts=watts))
+        raw["tracks"]["qbm_thermal"].append(
+            {"ts": _ts(off + temp_offset_s), "host": "host-01", "temp_c": temp, "source": "synth"}
+        )
+    return raw
+
+
+@pytest.mark.parametrize(
+    ("skew_s", "status", "rejected"),
+    [(0, "coupled", 0), (5, "coupled", 0), (6, "could_not_evaluate", 3), (90, "could_not_evaluate", 3)],
+)
+def test_power_thermal_coupling_fails_closed_on_clock_skew(
+    skew_s: int, status: str, rejected: int
+) -> None:
+    rep = analyze_timeline(align_bundle(parse_bundle(_coupling_bundle(skew_s))))
+    [pair] = rep.summary_metrics["power_thermal_coupling"]
+    assert (pair["status"], pair["rejected_unsynchronized"]) == (status, rejected)
+    found = rep.anomalies_by_code("CROSS_DOMAIN_POWER_THERMAL_COUPLE")
+    assert len(found) == (1 if status == "coupled" else 0)
+
+
+def test_power_thermal_coupling_needs_mapping_and_a_timely_step() -> None:
+    raw = _coupling_bundle()
+    del raw["metadata"]
+    rep = analyze_timeline(align_bundle(parse_bundle(raw)))
+    assert "power_thermal_coupling" not in rep.summary_metrics
+    raw = _coupling_bundle()
+    raw["thresholds"] = {"ups_couple_max_window_s": 10.0}
+    rep = analyze_timeline(align_bundle(parse_bundle(raw)))
+    assert rep.summary_metrics["power_thermal_coupling"][0]["status"] == "not_coupled"
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("field", ["load_pct", "runtime_s", "realpower_watts"])
+def test_ups_non_finite_telemetry_rejected(field: str, bad: float) -> None:
+    with pytest.raises(BundleValidationError):
+        _run([_ups(0, **{field: bad})])
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"thresholds": {"ups_load_ceiling_pct": 0}},
+        {"thresholds": {"ups_load_ceiling_w": 0}},
+        {"thresholds": {"ups_runtime_drop_frac": 1.5}},
+        {"thresholds": {"ups_couple_min_temp_rise_c": 0}},
+        {"metadata": {"ups_hosts": ["host-01"]}},
+        {"metadata": {"ups_hosts": {"ups-bank-a": []}}},
+        {"tracks": {"ups": [{"ups_id": "ups-bank-a", "load_pct": 90.0}]}},
+    ],
+)
+def test_power_incident_invalid_input_rejected(patch: dict[str, Any]) -> None:
+    with pytest.raises(BundleValidationError):
+        parse_bundle({**_base_bundle(), **patch})
+
+
+def test_synthetic_multi_ups_fixture_findings_and_renderers() -> None:
+    rep = analyze_timeline(align_bundle(load_bundle(UPS_FIXTURE, check_opsec=True)))
+    assert [a.target for a in rep.anomalies_by_code("UPS_LOAD_SURGE_ABORT")] == ["ups-bank-c"]
+    cliffs = rep.anomalies_by_code("UPS_RUNTIME_CLIFF")
+    assert {a.target for a in cliffs} == {"ups-bank-b"}
+    assert min(a.evidence["min_runtime_s"] for a in cliffs) < 120.0
+    assert {a.target for a in rep.anomalies_by_code("CROSS_DOMAIN_POWER_THERMAL_COUPLE")} == {
+        "ups-bank-b:host-02",
+        "ups-bank-c:host-03",
+    }
+    assert [s.phase for s in rep.causal_chain] == ["POWER_STEP_LOAD"]
+
+    text = render_terminal_report(rep, ascii_only=True)
+    page = render_html_report(rep)
+    assert "[UPS POWER INCIDENTS" in text
+    assert "UPS Power Incidents" in page
+    assert "UPS Real Power Telemetry (per bank)" in page
+    for code in POWER_INCIDENT_CODES:
+        assert code in text
+        assert code in page
+    assert_opsec_clean(page, label="html")
+    assert_opsec_clean(text, label="terminal")
+
+
+def test_synthetic_multi_ups_fixture_audit_chain_and_tamper_control() -> None:
+    doc = json.loads(UPS_FIXTURE.read_text(encoding="utf-8"))
+    chain = doc["metadata"]["audit_chain"]
+
+    def _verify() -> bool:
+        jsonl = "".join(json.dumps(e) + "\n" for e in chain)
+        return verify_audit_chain_jsonl(
+            jsonl,
+            expected_count=5,
+            expected_head_hash=UPS_FIXTURE_AUDIT_HEAD,
+            require_closure=True,
+        ).valid
+
+    assert _verify()
+    canonical = json.dumps(doc["tracks"], sort_keys=True, separators=(",", ":"))
+    assert hashlib.sha256(canonical.encode()).hexdigest() == chain[-1]["payload"]["tracks_sha256"]
+    chain[1]["payload"]["stage"] = 9
+    assert not _verify()
+
+
+def test_synthetic_multi_ups_fixture_cli_and_opsec_positive_control(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["validate", "--check-opsec", str(UPS_FIXTURE)]) == 0
+    assert main(["inspect", "--fail-on-anomaly", "--no-table", str(UPS_FIXTURE)]) == 1
+    out_html = tmp_path / "ups.html"
+    assert main(["render-html", "--check-opsec", str(UPS_FIXTURE), "-o", str(out_html)]) == 0
+    capsys.readouterr()
+
+    doc = json.loads(UPS_FIXTURE.read_text(encoding="utf-8"))
+    doc["summary"] = "probe at " + ".".join(["10", "1", "2", "3"])
+    dirty = tmp_path / "dirty.json"
+    dirty.write_text(json.dumps(doc), encoding="utf-8")
+    assert main(["validate", "--check-opsec", str(dirty)]) == 2
+    assert "private_ipv4" in capsys.readouterr().err

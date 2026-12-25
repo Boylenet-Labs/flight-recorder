@@ -1,0 +1,1552 @@
+{
+  "schema": "boylenet.flight_recorder.bundle.v1",
+  "incident_id": "synthetic_multi_ups_probe_abort",
+  "title": "Synthetic Multi-UPS Staged Probe: Runtime Cliff and Load-Ceiling Auto-Abort",
+  "summary": "Fully synthetic 2-step staged probe: ups-bank-a keeps high headroom, ups-bank-b drops below 120s runtime at moderate load, ups-bank-c reaches 82% load, auto-aborts and settles.",
+  "window": {
+    "start_utc": "2026-12-25T06:00:00Z",
+    "end_utc": "2026-12-25T06:02:00Z",
+    "step_s": 1
+  },
+  "thresholds": {
+    "ups_load_ceiling_pct": 80.0,
+    "ups_runtime_floor_s": 180.0,
+    "ups_runtime_drop_frac": 0.35
+  },
+  "provenance": [
+    {
+      "source_id": "synthetic_ups_telemetry",
+      "kind": "synthetic",
+      "logical_ref": "synthetic://probe/ups",
+      "notes": "100% synthetic; no real hardware."
+    },
+    {
+      "source_id": "synthetic_die_temp",
+      "kind": "synthetic",
+      "logical_ref": "synthetic://probe/die-temp",
+      "notes": "100% synthetic; no real hardware."
+    },
+    {
+      "source_id": "synthetic_probe_controller",
+      "kind": "synthetic",
+      "logical_ref": "synthetic://probe/controller",
+      "notes": "100% synthetic; no real hardware."
+    }
+  ],
+  "tracks": {
+    "qbm_thermal": [
+      {
+        "ts": "2026-12-25T06:00:00Z",
+        "host": "host-01",
+        "temp_c": 42.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:00Z",
+        "host": "host-02",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:00Z",
+        "host": "host-03",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:05Z",
+        "host": "host-01",
+        "temp_c": 42.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:05Z",
+        "host": "host-02",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:05Z",
+        "host": "host-03",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:10Z",
+        "host": "host-01",
+        "temp_c": 42.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:10Z",
+        "host": "host-02",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:10Z",
+        "host": "host-03",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:15Z",
+        "host": "host-01",
+        "temp_c": 42.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:15Z",
+        "host": "host-02",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:15Z",
+        "host": "host-03",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:20Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:20Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:20Z",
+        "host": "host-03",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:25Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:25Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:25Z",
+        "host": "host-03",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:30Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:30Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:30Z",
+        "host": "host-03",
+        "temp_c": 56.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:35Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:35Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:35Z",
+        "host": "host-03",
+        "temp_c": 56.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:40Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:40Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:40Z",
+        "host": "host-03",
+        "temp_c": 56.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:45Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:45Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:45Z",
+        "host": "host-03",
+        "temp_c": 56.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:50Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:50Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:50Z",
+        "host": "host-03",
+        "temp_c": 56.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:55Z",
+        "host": "host-01",
+        "temp_c": 45.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:55Z",
+        "host": "host-02",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:55Z",
+        "host": "host-03",
+        "temp_c": 56.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:00Z",
+        "host": "host-01",
+        "temp_c": 48.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:00Z",
+        "host": "host-02",
+        "temp_c": 58.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:00Z",
+        "host": "host-03",
+        "temp_c": 69.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:05Z",
+        "host": "host-01",
+        "temp_c": 48.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:05Z",
+        "host": "host-02",
+        "temp_c": 58.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:05Z",
+        "host": "host-03",
+        "temp_c": 63.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:10Z",
+        "host": "host-01",
+        "temp_c": 48.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:10Z",
+        "host": "host-02",
+        "temp_c": 58.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:10Z",
+        "host": "host-03",
+        "temp_c": 63.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:15Z",
+        "host": "host-01",
+        "temp_c": 48.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:15Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:15Z",
+        "host": "host-03",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:20Z",
+        "host": "host-01",
+        "temp_c": 48.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:20Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:20Z",
+        "host": "host-03",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:25Z",
+        "host": "host-01",
+        "temp_c": 48.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:25Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:25Z",
+        "host": "host-03",
+        "temp_c": 52.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:30Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:30Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:30Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:35Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:35Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:35Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:40Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:40Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:40Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:45Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:45Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:45Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:50Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:50Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:50Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:55Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:55Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:55Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:02:00Z",
+        "host": "host-01",
+        "temp_c": 44.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:02:00Z",
+        "host": "host-02",
+        "temp_c": 50.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:02:00Z",
+        "host": "host-03",
+        "temp_c": 46.0,
+        "source": "synthetic_die_temp",
+        "quality": "measured"
+      }
+    ],
+    "aux_sensors": [],
+    "rapl_power": [],
+    "ups": [
+      {
+        "ts": "2026-12-25T06:00:00Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 22.0,
+        "realpower_watts": 330.0,
+        "realpower_source": "measured",
+        "runtime_s": 2700.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:00Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 30.0,
+        "realpower_watts": 270.0,
+        "realpower_source": "measured",
+        "runtime_s": 420.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:00Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:05Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 22.0,
+        "realpower_watts": 330.0,
+        "realpower_source": "measured",
+        "runtime_s": 2700.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:05Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 30.0,
+        "realpower_watts": 270.0,
+        "realpower_source": "measured",
+        "runtime_s": 420.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:05Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:10Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 22.0,
+        "realpower_watts": 330.0,
+        "realpower_source": "measured",
+        "runtime_s": 2700.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:10Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 30.0,
+        "realpower_watts": 270.0,
+        "realpower_source": "measured",
+        "runtime_s": 420.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:10Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:15Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 22.0,
+        "realpower_watts": 330.0,
+        "realpower_source": "measured",
+        "runtime_s": 2700.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:15Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 30.0,
+        "realpower_watts": 270.0,
+        "realpower_source": "measured",
+        "runtime_s": 420.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:15Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:20Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:20Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:20Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:25Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:25Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:25Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:30Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:30Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:30Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:35Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:35Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:35Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:40Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:40Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:40Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:45Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:45Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:45Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:50Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:50Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:50Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:55Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 36.0,
+        "realpower_watts": 540.0,
+        "realpower_source": "measured",
+        "runtime_s": 2000.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:55Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 44.0,
+        "realpower_watts": 396.0,
+        "realpower_source": "measured",
+        "runtime_s": 260.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:00:55Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 60.0,
+        "realpower_watts": 600.0,
+        "realpower_source": "measured",
+        "runtime_s": 640.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:00Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 50.0,
+        "realpower_watts": 750.0,
+        "realpower_source": "measured",
+        "runtime_s": 1500.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:00Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 58.0,
+        "realpower_watts": 522.0,
+        "realpower_source": "measured",
+        "runtime_s": 112.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:00Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 82.0,
+        "realpower_watts": 820.0,
+        "realpower_source": "measured",
+        "runtime_s": 430.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:05Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 50.0,
+        "realpower_watts": 750.0,
+        "realpower_source": "measured",
+        "runtime_s": 1500.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:05Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 58.0,
+        "realpower_watts": 522.0,
+        "realpower_source": "measured",
+        "runtime_s": 112.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:05Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 45.0,
+        "realpower_watts": 450.0,
+        "realpower_source": "measured",
+        "runtime_s": 800.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:10Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 50.0,
+        "realpower_watts": 750.0,
+        "realpower_source": "measured",
+        "runtime_s": 1500.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:10Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 58.0,
+        "realpower_watts": 522.0,
+        "realpower_source": "measured",
+        "runtime_s": 112.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:10Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 45.0,
+        "realpower_watts": 450.0,
+        "realpower_source": "measured",
+        "runtime_s": 800.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:15Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 50.0,
+        "realpower_watts": 750.0,
+        "realpower_source": "measured",
+        "runtime_s": 1500.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:15Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:15Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 45.0,
+        "realpower_watts": 450.0,
+        "realpower_source": "measured",
+        "runtime_s": 800.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:20Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 50.0,
+        "realpower_watts": 750.0,
+        "realpower_source": "measured",
+        "runtime_s": 1500.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:20Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:20Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 45.0,
+        "realpower_watts": 450.0,
+        "realpower_source": "measured",
+        "runtime_s": 800.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:25Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 50.0,
+        "realpower_watts": 750.0,
+        "realpower_source": "measured",
+        "runtime_s": 1500.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:25Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:25Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 45.0,
+        "realpower_watts": 450.0,
+        "realpower_source": "measured",
+        "runtime_s": 800.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:30Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:30Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:30Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:35Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:35Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:35Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:40Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:40Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:40Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:45Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:45Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:45Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:50Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:50Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:50Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:55Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:55Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:01:55Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:02:00Z",
+        "ups_id": "ups-bank-a",
+        "load_pct": 24.0,
+        "realpower_watts": 360.0,
+        "realpower_source": "measured",
+        "runtime_s": 2550.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:02:00Z",
+        "ups_id": "ups-bank-b",
+        "load_pct": 33.0,
+        "realpower_watts": 297.0,
+        "realpower_source": "measured",
+        "runtime_s": 370.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      },
+      {
+        "ts": "2026-12-25T06:02:00Z",
+        "ups_id": "ups-bank-c",
+        "load_pct": 40.0,
+        "realpower_watts": 400.0,
+        "realpower_source": "measured",
+        "runtime_s": 900.0,
+        "status": "OL",
+        "source": "synthetic_ups_telemetry",
+        "quality": "measured"
+      }
+    ],
+    "runner_jobs": [],
+    "events": [
+      {
+        "event_id": "ev-stage-1",
+        "ts": "2026-12-25T06:00:18Z",
+        "kind": "probe_stage",
+        "service": "staged-probe",
+        "severity": "info",
+        "title": "Probe stage 1 load step",
+        "detail": "Synthetic event.",
+        "source": "synthetic_probe_controller",
+        "quality": "measured",
+        "metrics": {
+          "stage": 1
+        }
+      },
+      {
+        "event_id": "ev-stage-2",
+        "ts": "2026-12-25T06:00:58Z",
+        "kind": "probe_stage",
+        "service": "staged-probe",
+        "severity": "info",
+        "title": "Probe stage 2 load step",
+        "detail": "Synthetic event.",
+        "source": "synthetic_probe_controller",
+        "quality": "measured",
+        "metrics": {
+          "stage": 2
+        }
+      },
+      {
+        "event_id": "ev-abort",
+        "ts": "2026-12-25T06:01:02Z",
+        "kind": "auto_abort",
+        "service": "staged-probe",
+        "severity": "high",
+        "title": "Auto-abort: ups-bank-c at 82% load",
+        "detail": "Synthetic event.",
+        "source": "synthetic_probe_controller",
+        "quality": "measured",
+        "metrics": {
+          "ups_id": "ups-bank-c",
+          "load_pct": 82.0
+        }
+      },
+      {
+        "event_id": "ev-settled",
+        "ts": "2026-12-25T06:01:10Z",
+        "kind": "probe_settled",
+        "service": "staged-probe",
+        "severity": "info",
+        "title": "Load settled after abort",
+        "detail": "Synthetic event.",
+        "source": "synthetic_probe_controller",
+        "quality": "measured",
+        "metrics": {
+          "ups_id": "ups-bank-c"
+        }
+      }
+    ]
+  },
+  "metadata": {
+    "synthetic": true,
+    "ups_hosts": {
+      "ups-bank-a": [
+        "host-01"
+      ],
+      "ups-bank-b": [
+        "host-02"
+      ],
+      "ups-bank-c": [
+        "host-03"
+      ]
+    },
+    "audit_chain": [
+      {
+        "schema": "boylenet.outrigger.audit_chain.v1",
+        "stream_id": "synthetic-probe-01",
+        "seq": 0,
+        "fencing_epoch": 1,
+        "event_id": "audit-00",
+        "event_type": "order",
+        "timestamp_utc": "2026-12-25T06:00:00.000Z",
+        "actor": "probe-controller",
+        "ref_event_id": null,
+        "payload": {
+          "synthetic": true,
+          "task": "two-step staged probe"
+        },
+        "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "event_hash": "a36a3e9dde0547725d4c9839bf8e00240683b3d992b863889a3485a6ee7367e7"
+      },
+      {
+        "schema": "boylenet.outrigger.audit_chain.v1",
+        "stream_id": "synthetic-probe-01",
+        "seq": 1,
+        "fencing_epoch": 1,
+        "event_id": "audit-01",
+        "event_type": "progress",
+        "timestamp_utc": "2026-12-25T06:00:18.000Z",
+        "actor": "probe-controller",
+        "ref_event_id": null,
+        "payload": {
+          "stage": 1
+        },
+        "prev_hash": "a36a3e9dde0547725d4c9839bf8e00240683b3d992b863889a3485a6ee7367e7",
+        "event_hash": "5c58150c55baf5269839874d2d5e255146574a204efe681169406396f9120405"
+      },
+      {
+        "schema": "boylenet.outrigger.audit_chain.v1",
+        "stream_id": "synthetic-probe-01",
+        "seq": 2,
+        "fencing_epoch": 1,
+        "event_id": "audit-02",
+        "event_type": "progress",
+        "timestamp_utc": "2026-12-25T06:00:58.000Z",
+        "actor": "probe-controller",
+        "ref_event_id": null,
+        "payload": {
+          "stage": 2
+        },
+        "prev_hash": "5c58150c55baf5269839874d2d5e255146574a204efe681169406396f9120405",
+        "event_hash": "736e3d97d8d89fc75fabac2932fd1b39c4ba122d8303d031cfece585eea1abc9"
+      },
+      {
+        "schema": "boylenet.outrigger.audit_chain.v1",
+        "stream_id": "synthetic-probe-01",
+        "seq": 3,
+        "fencing_epoch": 1,
+        "event_id": "audit-03",
+        "event_type": "progress",
+        "timestamp_utc": "2026-12-25T06:01:02.000Z",
+        "actor": "probe-controller",
+        "ref_event_id": null,
+        "payload": {
+          "action": "auto_abort",
+          "ups_id": "ups-bank-c"
+        },
+        "prev_hash": "736e3d97d8d89fc75fabac2932fd1b39c4ba122d8303d031cfece585eea1abc9",
+        "event_hash": "8c17289a83fc011e30d011d78463fd326668a58e62b84396bf38a77a4b9ced80"
+      },
+      {
+        "schema": "boylenet.outrigger.audit_chain.v1",
+        "stream_id": "synthetic-probe-01",
+        "seq": 4,
+        "fencing_epoch": 1,
+        "event_id": "audit-04",
+        "event_type": "closure",
+        "timestamp_utc": "2026-12-25T06:02:00.000Z",
+        "actor": "probe-controller",
+        "ref_event_id": null,
+        "payload": {
+          "tracks_sha256": "d36c2f4a5cc6ac1b4c73abdf2d78d8c09c4b71b35d73e4eb2c576a283ef125a5"
+        },
+        "prev_hash": "8c17289a83fc011e30d011d78463fd326668a58e62b84396bf38a77a4b9ced80",
+        "event_hash": "2409441ff2ef3c91e8c5d969d963131bee1ec665ba78806ac4c689baeea0a432"
+      }
+    ]
+  }
+}
