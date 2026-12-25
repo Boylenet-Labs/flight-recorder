@@ -297,7 +297,7 @@ def _detect_frozen_sensors(tl: AlignedTimeline) -> list[Anomaly]:
     th = tl.bundle.thresholds
     anomalies: list[Anomaly] = []
 
-    # 1. Check auxiliary sensors (e.g. perf_sentinel stuck temp, faulty esxi01 -3.0C inlet).
+    # 1. Check auxiliary sensors (e.g. perf_sentinel stuck temp, faulty hv-01 -3.0C inlet).
     for sid, meta in sorted(tl.aux_sensor_meta.items()):
         raw_vals: list[float] = meta["raw_values"]
         qualities: list[str] = meta["qualities"]
