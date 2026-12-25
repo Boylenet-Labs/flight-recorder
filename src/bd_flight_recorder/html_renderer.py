@@ -5,9 +5,10 @@ from __future__ import annotations
 import html
 import json
 import math
+import re
 from typing import Any
 
-from .anomalies import AnalysisReport
+from .anomalies import POWER_INCIDENT_CODES, AnalysisReport, ups_bank_summaries
 from .timeline import DIRECT_STATES, AlignedSeries, AlignedTimeline
 
 # Distinct high-contrast color palette (dark aerospace console theme).
@@ -749,6 +750,40 @@ def _build_client_payload(report: AnalysisReport) -> dict[str, Any]:
     }
 
 
+def _render_power_incidents(report: AnalysisReport) -> str:
+    """Per-bank summary; empty unless power findings or a UPS/host mapping exist."""
+    coupling = report.summary_metrics.get("power_thermal_coupling", [])
+    power = [a for a in report.anomalies if a.code in POWER_INCIDENT_CODES]
+    if not coupling and not power:
+        return ""
+    rows: list[str] = []
+    for bank in ups_bank_summaries(report.timeline):
+        load = f"{bank.peak_load_pct:.1f}%" if bank.peak_load_pct is not None else "N/A"
+        watts = f"{bank.peak_watts:.0f} W" if bank.peak_watts is not None else "N/A"
+        runtime = f"{bank.min_runtime_s:.0f}s" if bank.min_runtime_s is not None else "N/A"
+        codes = sorted({a.code for a in power if a.evidence.get("ups_id") == bank.ups_id})
+        rows.append(
+            "<tr>"
+            + "".join(
+                f'<td class="mono">{_esc(v)}</td>'
+                for v in (bank.ups_id, load, watts, runtime, ", ".join(codes) or "-")
+            )
+            + "</tr>"
+        )
+    links = "".join(
+        f"<li>{_esc(c['ups_id'])} &rarr; {_esc(c['host'])}: <strong>{_esc(c['status'])}</strong> "
+        f"(paired={c['paired_samples']}, unsynchronized={c['rejected_unsynchronized']})</li>"
+        for c in coupling
+    )
+    return (
+        "<h2>UPS Power Incidents</h2><table><thead><tr><th>UPS</th><th>Peak Load</th>"
+        "<th>Peak Power</th><th>Min Runtime</th><th>Findings</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+        + (f'<ul class="small">{links}</ul>' if links else "")
+        + "\n\n  "
+    )
+
+
 def render_html_report(report: AnalysisReport) -> str:
     """Render a completely self-contained, zero-network interactive HTML flight recorder report."""
     tl = report.timeline
@@ -881,7 +916,7 @@ def render_html_report(report: AnalysisReport) -> str:
     ]
     ups_lag_str = " / ".join(lag_entries) if lag_entries else "N/A"
 
-    return f"""<!DOCTYPE html>
+    document = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -1197,7 +1232,7 @@ th {{ background: var(--panel-alt); color: #cbd5e1; font-size: 0.76rem; text-tra
     {jobs_svg}
   </section>
 
-  <h2>Reconstructed Causal Chain (Click Any Stage to Scrub)</h2>
+  {_render_power_incidents(report)}<h2>Reconstructed Causal Chain (Click Any Stage to Scrub)</h2>
   <section class="card-grid">
     {"".join(causal_cards_html)}
   </section>
@@ -1422,3 +1457,9 @@ th {{ background: var(--panel-alt); color: #cbd5e1; font-size: 0.76rem; text-tra
 </body>
 </html>
 """
+    # The static UPS track caption names specific banks; use a neutral one for incident bundles.
+    if _render_power_incidents(report):
+        document = re.sub(
+            r"(Track 4 · UPS Real Power Telemetry) \([^)<]*\)", r"\1 (per bank)", document, count=1
+        )
+    return document

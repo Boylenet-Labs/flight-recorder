@@ -34,8 +34,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install package and dev dependencies
-        # Pin mypy<2 until src/bd_flight_recorder/terminal.py:235 is updated for mypy 2.x.
-        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]" "mypy>=1.11,<2"
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
 
       - name: Lint with ruff
         run: ruff check --no-cache .
@@ -50,6 +49,7 @@ jobs:
         run: |
           bd-flight-recorder validate --check-opsec fixtures/q74_20261225T0522Z_replay.json
           bd-flight-recorder validate --check-opsec fixtures/q71_20261225T0129Z_baseline.json
+          bd-flight-recorder validate --check-opsec fixtures/synthetic_multi_ups_probe_abort_replay.json
 
       - name: Verify release artifact checksums
         run: sha256sum -c SHA256SUMS.txt

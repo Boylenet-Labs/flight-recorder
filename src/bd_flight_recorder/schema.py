@@ -342,6 +342,16 @@ class ThresholdConfig:
     ups_min_rapl_burst_w: float = 100.0
     max_interp_gap_s: float = 30.0
     stale_sample_gap_s: float = 60.0
+    ups_load_ceiling_pct: float = 80.0
+    ups_load_ceiling_w: float | None = None
+    ups_abort_max_latency_s: float = 10.0
+    ups_abort_settle_max_s: float = 30.0
+    ups_runtime_floor_s: float = 180.0
+    ups_runtime_drop_frac: float = 0.35
+    ups_couple_min_power_rise_w: float = 100.0
+    ups_couple_min_temp_rise_c: float = 10.0
+    ups_couple_max_skew_s: float = 5.0
+    ups_couple_max_window_s: float = 60.0
 
 
 @dataclass(frozen=True)
@@ -495,6 +505,16 @@ def _parse_thresholds(raw: Any) -> ThresholdConfig:
             raise BundleValidationError(f"thresholds.{key}: must be <= {max_value}, got {val}")
         return val
 
+    def _positive(key: str, default: float) -> float:
+        return _flt(key, default, strictly_positive=True)
+
+    watt_ceiling = _opt_float(raw, "ups_load_ceiling_w", ctx="thresholds", allow_negative=False)
+    if watt_ceiling is not None and watt_ceiling <= 0.0:
+        raise BundleValidationError(f"thresholds.ups_load_ceiling_w: must be > 0, got {watt_ceiling}")
+    drop_frac = _positive("ups_runtime_drop_frac", defaults.ups_runtime_drop_frac)
+    if drop_frac > 1.0:
+        raise BundleValidationError(f"thresholds.ups_runtime_drop_frac: must be <= 1, got {drop_frac}")
+
     return ThresholdConfig(
         temp_breach_c=_flt("temp_breach_c", defaults.temp_breach_c),
         kill_sla_s=_flt("kill_sla_s", defaults.kill_sla_s, strictly_positive=True),
@@ -524,7 +544,38 @@ def _parse_thresholds(raw: Any) -> ThresholdConfig:
         ups_min_rapl_burst_w=_flt("ups_min_rapl_burst_w", defaults.ups_min_rapl_burst_w),
         max_interp_gap_s=_flt("max_interp_gap_s", defaults.max_interp_gap_s),
         stale_sample_gap_s=_flt("stale_sample_gap_s", defaults.stale_sample_gap_s),
+        ups_load_ceiling_pct=_positive("ups_load_ceiling_pct", defaults.ups_load_ceiling_pct),
+        ups_load_ceiling_w=watt_ceiling,
+        ups_abort_max_latency_s=_flt("ups_abort_max_latency_s", defaults.ups_abort_max_latency_s),
+        ups_abort_settle_max_s=_flt("ups_abort_settle_max_s", defaults.ups_abort_settle_max_s),
+        ups_runtime_floor_s=_positive("ups_runtime_floor_s", defaults.ups_runtime_floor_s),
+        ups_runtime_drop_frac=drop_frac,
+        ups_couple_min_power_rise_w=_positive(
+            "ups_couple_min_power_rise_w", defaults.ups_couple_min_power_rise_w
+        ),
+        ups_couple_min_temp_rise_c=_positive(
+            "ups_couple_min_temp_rise_c", defaults.ups_couple_min_temp_rise_c
+        ),
+        ups_couple_max_skew_s=_flt("ups_couple_max_skew_s", defaults.ups_couple_max_skew_s),
+        ups_couple_max_window_s=_positive(
+            "ups_couple_max_window_s", defaults.ups_couple_max_window_s
+        ),
     )
+
+
+def _validate_ups_hosts(raw: Any) -> None:
+    """``metadata.ups_hosts`` maps a UPS bank id to the hosts it powers."""
+    if not isinstance(raw, Mapping):
+        raise BundleValidationError("bundle.metadata.ups_hosts: expected object")
+    for ups_id, hosts in raw.items():
+        if (
+            not isinstance(hosts, list)
+            or not hosts
+            or not all(isinstance(h, str) and h.strip() for h in hosts)
+        ):
+            raise BundleValidationError(
+                f"bundle.metadata.ups_hosts.{ups_id}: expected non-empty list of host names"
+            )
 
 
 def parse_bundle(data: Any) -> FlightBundle:
@@ -807,6 +858,8 @@ def parse_bundle(data: Any) -> FlightBundle:
     raw_meta = data.get("metadata", {})
     if not isinstance(raw_meta, Mapping):
         raise BundleValidationError("bundle.metadata: expected object")
+    if "ups_hosts" in raw_meta:
+        _validate_ups_hosts(raw_meta["ups_hosts"])
 
     return FlightBundle(
         schema=schema,

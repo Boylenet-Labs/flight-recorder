@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import itertools
 import math
+from bisect import bisect_left
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 from .schema import format_utc_timestamp
-from .timeline import DIRECT_STATES, AlignedSeries, AlignedTimeline
+from .timeline import DIRECT_STATES, AlignedSeries, AlignedTimeline, UpsAligned
+
+POWER_INCIDENT_CODES: Final[tuple[str, ...]] = (
+    "UPS_LOAD_SURGE_ABORT",
+    "UPS_RUNTIME_CLIFF",
+    "CROSS_DOMAIN_POWER_THERMAL_COUPLE",
+)
+_ABORT_EVENT_KINDS: Final[frozenset[str]] = frozenset({"abort", "auto_abort", "probe_abort"})
 
 
 @dataclass(frozen=True)
@@ -47,7 +55,7 @@ class UpsLagMetrics:
 @dataclass(frozen=True)
 class CausalStage:
     stage_num: int
-    phase: str  # PRECONDITION | TRIGGER | ESCALATION | TELEMETRY_BLINDSPOT | CONTAINMENT
+    phase: str  # PRECONDITION|TRIGGER|ESCALATION|POWER_STEP_LOAD|TELEMETRY_BLINDSPOT|CONTAINMENT
     severity: str
     ts_utc: str
     offset_s: int
@@ -858,6 +866,391 @@ def _detect_sla_and_thermal_breaches(tl: AlignedTimeline) -> list[Anomaly]:
     return anomalies
 
 
+@dataclass(frozen=True)
+class UpsReading:
+    """One direct UPS observation; duplicate timestamps are merged to the worst case."""
+
+    epoch: float
+    ts: str
+    load_pct: float | None
+    watts: float | None
+    runtime_s: float | None
+    low_battery: bool
+
+
+@dataclass(frozen=True)
+class UpsBankSummary:
+    ups_id: str
+    direct_samples: int
+    peak_load_pct: float | None
+    peak_watts: float | None
+    min_runtime_s: float | None
+    low_battery: bool
+
+
+def _in_window(tl: AlignedTimeline, epoch: float) -> bool:
+    win = tl.bundle.window
+    return math.isfinite(epoch) and win.start_epoch <= epoch <= win.end_epoch
+
+
+def _ups_readings(tl: AlignedTimeline, ut: UpsAligned) -> list[UpsReading]:
+    """Direct, in-window, finite readings only: never interpolated, held, or quarantined."""
+    merged: dict[float, UpsReading] = {}
+    for s in ut.raw_samples:
+        if s.quality not in DIRECT_STATES or not _in_window(tl, s.epoch):
+            continue
+        load = _extract_valid_float(s.load_pct)
+        watts = _extract_valid_float(s.realpower_watts)
+        runtime = None if s.runtime_quarantined else _extract_valid_float(s.runtime_s)
+        low = "LB" in (s.status or "").upper().split()
+        prev = merged.get(s.epoch)
+        if prev is not None:
+            load = max((v for v in (load, prev.load_pct) if v is not None), default=None)
+            watts = max((v for v in (watts, prev.watts) if v is not None), default=None)
+            runtime = min((v for v in (runtime, prev.runtime_s) if v is not None), default=None)
+            low = low or prev.low_battery
+        merged[s.epoch] = UpsReading(s.epoch, s.ts, load, watts, runtime, low)
+    return [merged[ep] for ep in sorted(merged)]
+
+
+def ups_bank_summaries(tl: AlignedTimeline) -> list[UpsBankSummary]:
+    """Worst-case direct observations per UPS bank."""
+    out: list[UpsBankSummary] = []
+    for uid, ut in sorted(tl.ups_tracks.items()):
+        rows = _ups_readings(tl, ut)
+        out.append(
+            UpsBankSummary(
+                ups_id=uid,
+                direct_samples=len(rows),
+                peak_load_pct=max((r.load_pct for r in rows if r.load_pct is not None), default=None),
+                peak_watts=max((r.watts for r in rows if r.watts is not None), default=None),
+                min_runtime_s=min(
+                    (r.runtime_s for r in rows if r.runtime_s is not None), default=None
+                ),
+                low_battery=any(r.low_battery for r in rows),
+            )
+        )
+    return out
+
+
+def _offset_at(tl: AlignedTimeline, epoch: float) -> int | None:
+    return tl.grid_offsets_s[tl.nearest_index(epoch)] if tl.grid_offsets_s else None
+
+
+def _detect_ups_load_surges(tl: AlignedTimeline) -> list[Anomaly]:
+    """Load/watt ceiling crossings, and whether the bundle records a clean abort for each.
+
+    The recorder is read-only: it never aborts anything, it audits the recorded abort.
+    """
+    th = tl.bundle.thresholds
+    pct_cap = th.ups_load_ceiling_pct
+    watt_cap = th.ups_load_ceiling_w
+
+    def _over_pct(r: UpsReading) -> bool:
+        return r.load_pct is not None and r.load_pct >= pct_cap
+
+    def _over_watts(r: UpsReading) -> bool:
+        return watt_cap is not None and r.watts is not None and r.watts >= watt_cap
+
+    def _settled(r: UpsReading, *, need_pct: bool, need_watts: bool) -> bool:
+        # A missing reading is never proof of settling.
+        if _over_pct(r) or _over_watts(r):
+            return False
+        if need_pct and r.load_pct is None:
+            return False
+        return not (need_watts and r.watts is None)
+
+    win = tl.bundle.window
+    anomalies: list[Anomaly] = []
+    for uid, ut in sorted(tl.ups_tracks.items()):
+        rows = _ups_readings(tl, ut)
+        episodes: list[tuple[list[UpsReading], UpsReading | None]] = []
+        active = False
+        need_pct = need_watts = False
+        for r in rows:
+            if _over_pct(r) or _over_watts(r):
+                if not active:
+                    episodes.append(([], None))
+                    active = True
+                    need_pct = need_watts = False
+                episodes[-1][0].append(r)
+                need_pct = need_pct or _over_pct(r)
+                need_watts = need_watts or _over_watts(r)
+            elif active and _settled(r, need_pct=need_pct, need_watts=need_watts):
+                episodes[-1] = (episodes[-1][0], r)
+                active = False
+
+        for idx, (episode, recovery) in enumerate(episodes):
+            n = idx + 1
+            first = episode[0]
+            next_episode_start = (
+                episodes[idx + 1][0][0].epoch if idx + 1 < len(episodes) else None
+            )
+            need_pct = any(_over_pct(r) for r in episode)
+            need_watts = any(_over_watts(r) for r in episode)
+            peak_load = max((r.load_pct for r in episode if r.load_pct is not None), default=None)
+            peak_watts = max((r.watts for r in episode if r.watts is not None), default=None)
+            abort_upper = min(first.epoch + th.ups_abort_max_latency_s, win.end_epoch)
+            if recovery is not None:
+                abort_upper = min(abort_upper, recovery.epoch)
+            if next_episode_start is not None:
+                abort_upper = min(abort_upper, next_episode_start)
+            abort_candidates = [
+                e
+                for e in tl.all_events
+                if e.kind in _ABORT_EVENT_KINDS
+                and e.quality == "measured"
+                and e.metrics.get("ups_id") == uid
+                and _in_window(tl, e.epoch)
+                and first.epoch <= e.epoch <= abort_upper
+                and (next_episode_start is None or e.epoch < next_episode_start)
+            ]
+            abort = (
+                min(abort_candidates, key=lambda e: (e.epoch, e.event_id))
+                if abort_candidates
+                else None
+            )
+            settled = None
+            if abort is not None:
+                settle_upper = min(abort.epoch + th.ups_abort_settle_max_s, win.end_epoch)
+                settled = next(
+                    (
+                        r
+                        for r in rows
+                        if _in_window(tl, r.epoch)
+                        and abort.epoch <= r.epoch <= settle_upper
+                        and (next_episode_start is None or r.epoch < next_episode_start)
+                        and _settled(r, need_pct=need_pct, need_watts=need_watts)
+                    ),
+                    None,
+                )
+            if abort is None:
+                outcome = "NO abort recorded"
+            elif settled is None:
+                outcome = "abort recorded, settling NOT confirmed"
+            else:
+                outcome = "clean auto-abort"
+            crossed = []
+            if need_pct:
+                crossed.append(f"load {peak_load:.1f}% >= {pct_cap:.1f}%")
+            if need_watts:
+                crossed.append(f"power {peak_watts:.0f}W >= {watt_cap:.0f}W")
+            anomalies.append(
+                Anomaly(
+                    anomaly_id=f"ups_surge:{uid}:{n}",
+                    code="UPS_LOAD_SURGE_ABORT",
+                    severity="high" if settled is not None else "critical",
+                    target=uid,
+                    ts_utc=first.ts,
+                    offset_s=_offset_at(tl, first.epoch),
+                    title=f"{uid} crossed load ceiling ({', '.join(crossed)}): {outcome}",
+                    detail=(
+                        f"{uid} crossed its fail-closed ceiling ({', '.join(crossed)}); {outcome}"
+                        + (
+                            f" (abort {abort.event_id} +{abort.epoch - first.epoch:.0f}s)"
+                            if abort is not None
+                            else ""
+                        )
+                        + "."
+                    ),
+                    evidence={
+                        "ups_id": uid,
+                        "load_ceiling_pct": pct_cap,
+                        "load_ceiling_w": watt_cap,
+                        "peak_load_pct": peak_load,
+                        "peak_watts": peak_watts,
+                        "abort_observed": abort is not None,
+                        "abort_event_id": abort.event_id if abort is not None else None,
+                        "abort_latency_s": (
+                            round(abort.epoch - first.epoch, 3) if abort is not None else None
+                        ),
+                        "settled": settled is not None,
+                        "settled_ts_utc": settled.ts if settled is not None else None,
+                        "settled_load_pct": settled.load_pct if settled is not None else None,
+                    },
+                )
+            )
+    return anomalies
+
+
+def _detect_ups_runtime_cliffs(tl: AlignedTimeline) -> list[Anomaly]:
+    """Reserve-floor breaches, ``LB`` status, and single-step runtime collapses."""
+    th = tl.bundle.thresholds
+    anomalies: list[Anomaly] = []
+    for uid, ut in sorted(tl.ups_tracks.items()):
+        episodes: list[list[tuple[UpsReading, tuple[str, ...], float | None]]] = []
+        active = False
+        prev: UpsReading | None = None
+        for r in _ups_readings(tl, ut):
+            reasons: list[str] = []
+            drop: float | None = None
+            if r.runtime_s is not None:
+                if r.runtime_s < th.ups_runtime_floor_s:
+                    reasons.append("below_reserve_floor")
+                # A drop across a stale gap is not a "single step".
+                if (
+                    prev is not None
+                    and prev.runtime_s is not None
+                    and prev.runtime_s > 0.0
+                    and r.epoch - prev.epoch <= th.stale_sample_gap_s
+                ):
+                    frac = (prev.runtime_s - r.runtime_s) / prev.runtime_s
+                    if frac >= th.ups_runtime_drop_frac:
+                        reasons.append("single_step_drop")
+                        drop = frac
+                prev = r
+            if r.low_battery:
+                reasons.append("low_battery_status")
+            if reasons:
+                if not active:
+                    episodes.append([])
+                    active = True
+                episodes[-1].append((r, tuple(reasons), drop))
+            elif r.runtime_s is not None:
+                active = False
+
+        for n, episode in enumerate(episodes, 1):
+            first = episode[0][0]
+            all_reasons = sorted({x for _, rs, _ in episode for x in rs})
+            min_runtime = min(
+                (r.runtime_s for r, _, _ in episode if r.runtime_s is not None), default=None
+            )
+            max_drop = max((d for _, _, d in episode if d is not None), default=None)
+            load = max((r.load_pct for r, _, _ in episode if r.load_pct is not None), default=None)
+            critical = any(x != "single_step_drop" for x in all_reasons)
+            rt_txt = f"{min_runtime:.0f}s" if min_runtime is not None else "unreported"
+            load_txt = f"{load:.1f}%" if load is not None else "unreported"
+            anomalies.append(
+                Anomaly(
+                    anomaly_id=f"ups_runtime:{uid}:{n}",
+                    code="UPS_RUNTIME_CLIFF",
+                    severity="critical" if critical else "high",
+                    target=uid,
+                    ts_utc=first.ts,
+                    offset_s=_offset_at(tl, first.epoch),
+                    title=f"{uid} battery runtime cliff (min {rt_txt} at load {load_txt})",
+                    detail=(
+                        f"{uid} runtime fell to {rt_txt} with load {load_txt}"
+                        + (f"; largest single-step drop {max_drop:.0%}" if max_drop else "")
+                        + f" (reasons: {', '.join(all_reasons)}; floor "
+                        f"{th.ups_runtime_floor_s:.0f}s)."
+                    ),
+                    evidence={
+                        "ups_id": uid,
+                        "min_runtime_s": min_runtime,
+                        "max_step_drop_frac": round(max_drop, 4) if max_drop is not None else None,
+                        "peak_load_pct": load,
+                        "runtime_floor_s": th.ups_runtime_floor_s,
+                        "reasons": all_reasons,
+                    },
+                )
+            )
+    return anomalies
+
+
+def _detect_power_thermal_coupling(
+    tl: AlignedTimeline,
+) -> tuple[list[dict[str, Any]], list[Anomaly]]:
+    """Correlate UPS +dW with host die +dT, only for pairs declared in ``metadata.ups_hosts``.
+
+    Power readings without a die-temperature sample within ``ups_couple_max_skew_s`` are
+    rejected and counted, never interpolated.
+    """
+    th = tl.bundle.thresholds
+    mapping: Mapping[str, list[str]] = tl.bundle.metadata.get("ups_hosts", {})
+    results: list[dict[str, Any]] = []
+    anomalies: list[Anomaly] = []
+    for uid, hosts in sorted(mapping.items()):
+        ut = tl.ups_tracks.get(uid)
+        power = (
+            [(r.epoch, r.ts, r.watts) for r in _ups_readings(tl, ut) if r.watts is not None]
+            if ut is not None
+            else []
+        )
+        for host in sorted(set(hosts)):
+            temps: dict[float, float] = {}
+            for s in tl.bundle.qbm_thermal:
+                if s.host != host or s.quality not in DIRECT_STATES or not _in_window(tl, s.epoch):
+                    continue
+                temp = _extract_valid_float(s.temp_c, allow_negative=True)
+                if temp is not None:
+                    temps[s.epoch] = max(temp, temps.get(s.epoch, temp))
+            temp_eps = sorted(temps)
+
+            pairs: list[tuple[float, str, float, float, float]] = []
+            rejected = 0
+            for ep, ts, watts in power:
+                pos = bisect_left(temp_eps, ep)
+                near = min(temp_eps[max(0, pos - 1) : pos + 1], key=lambda t: abs(t - ep), default=None)
+                if near is None or abs(near - ep) > th.ups_couple_max_skew_s:
+                    rejected += 1
+                    continue
+                pairs.append((ep, ts, watts, temps[near], abs(near - ep)))
+
+            hit = None
+            start = 0
+            for j, cur in enumerate(pairs):
+                while cur[0] - pairs[start][0] > th.ups_couple_max_window_s:
+                    start += 1
+                candidates = [
+                    base
+                    for base in pairs[start:j]
+                    if cur[2] - base[2] >= th.ups_couple_min_power_rise_w
+                    and cur[3] - base[3] >= th.ups_couple_min_temp_rise_c
+                ]
+                if candidates:
+                    hit = (min(candidates, key=lambda b: b[2]), cur)
+                    break
+
+            if hit is not None:
+                status = "coupled"
+            elif len(pairs) < 2 or rejected > len(pairs):
+                status = "could_not_evaluate"
+            else:
+                status = "not_coupled"
+            results.append(
+                {
+                    "ups_id": uid,
+                    "host": host,
+                    "status": status,
+                    "paired_samples": len(pairs),
+                    "rejected_unsynchronized": rejected,
+                }
+            )
+            if hit is None:
+                continue
+            base, cur = hit
+            d_w = cur[2] - base[2]
+            d_t = cur[3] - base[3]
+            anomalies.append(
+                Anomaly(
+                    anomaly_id=f"power_thermal:{uid}:{host}",
+                    code="CROSS_DOMAIN_POWER_THERMAL_COUPLE",
+                    severity="critical" if cur[3] >= th.temp_breach_c else "high",
+                    target=f"{uid}:{host}",
+                    ts_utc=cur[1],
+                    offset_s=_offset_at(tl, cur[0]),
+                    title=f"{uid} +{d_w:.0f}W coincided with {host} +{d_t:.1f}°C",
+                    detail=(
+                        f"Within {cur[0] - base[0]:.0f}s, {uid} real power rose {d_w:+.0f}W and "
+                        f"{host} die temperature rose {d_t:+.1f}°C to {cur[3]:.1f}°C "
+                        "(time-aligned correlation)."
+                    ),
+                    evidence={
+                        "ups_id": uid,
+                        "host": host,
+                        "baseline_ts_utc": base[1],
+                        "power_delta_w": round(d_w, 2),
+                        "temp_delta_c": round(d_t, 2),
+                        "temp_c": round(cur[3], 2),
+                        "max_skew_s": round(max(base[4], cur[4]), 3),
+                        "rejected_unsynchronized": rejected,
+                    },
+                )
+            )
+    return results, anomalies
+
+
 def _build_causal_chain(
     tl: AlignedTimeline,
     anomalies: list[Anomaly],
@@ -990,6 +1383,26 @@ def _build_causal_chain(
         )
         stage_num += 1
 
+    # Power-coupled step-load incidents (UPS ceiling, runtime cliff, thermal co-rise).
+    power = [a for a in anomalies if a.code in POWER_INCIDENT_CODES]
+    if power:
+        earliest = min(power, key=lambda a: (a.offset_s or 0, a.anomaly_id))
+        stages.append(
+            CausalStage(
+                stage_num=stage_num,
+                phase="POWER_STEP_LOAD",
+                severity="critical" if any(a.severity == "critical" for a in power) else "high",
+                ts_utc=earliest.ts_utc or tl.bundle.window.start_utc,
+                offset_s=earliest.offset_s or 0,
+                title="Power-Coupled Step-Load Incident",
+                summary=(
+                    f"{len(power)} UPS load, runtime, or power/thermal finding(s) in this window."
+                ),
+                evidence_bullets=tuple(a.detail for a in power),
+            )
+        )
+        stage_num += 1
+
     # Stage 4: Telemetry blindspot / UPS meter lag.
     if ups_lags:
         lagged = ups_lags[0]
@@ -1075,6 +1488,10 @@ def analyze_timeline(tl: AlignedTimeline) -> AnalysisReport:
     ups_lag_metrics, ups_anomalies = _detect_ups_lag_and_gaps(tl)
     anomalies.extend(ups_anomalies)
     anomalies.extend(_detect_sla_and_thermal_breaches(tl))
+    anomalies.extend(_detect_ups_load_surges(tl))
+    anomalies.extend(_detect_ups_runtime_cliffs(tl))
+    coupling, coupling_anomalies = _detect_power_thermal_coupling(tl)
+    anomalies.extend(coupling_anomalies)
 
     sev_order = {"critical": 0, "high": 1, "warning": 2, "info": 3}
     anomalies.sort(key=lambda a: (sev_order.get(a.severity, 9), a.offset_s or 0, a.anomaly_id))
@@ -1146,6 +1563,9 @@ def analyze_timeline(tl: AlignedTimeline) -> AnalysisReport:
         },
         "generated_utc_reference": format_utc_timestamp(tl.bundle.window.end_epoch),
     }
+
+    if coupling:
+        summary_metrics["power_thermal_coupling"] = coupling
 
     return AnalysisReport(
         timeline=tl,
