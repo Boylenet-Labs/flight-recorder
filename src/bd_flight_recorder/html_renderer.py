@@ -784,6 +784,70 @@ def _render_power_incidents(report: AnalysisReport) -> str:
     )
 
 
+def _render_rapl_and_ups_battery_advisories(report: AnalysisReport) -> str:
+    """Render additive RAPL & UPS OL LB / aged-battery advisory tables only when present."""
+    rapl_advs = report.summary_metrics.get("rapl_thermal_advisories", [])
+    ups_advs = report.summary_metrics.get("ups_battery_advisories", [])
+    sections: list[str] = []
+    if rapl_advs:
+        rows = "".join(
+            "<tr>"
+            + "".join(
+                f'<td class="mono">{_esc(v)}</td>'
+                for v in (
+                    adv["host"],
+                    adv["severity"],
+                    adv["code"],
+                    f"{adv['pl1_w']:.0f}W / {adv['pl2_w']:.0f}W",
+                    f"{adv['rated_tdp_w']:.0f}W / {adv['cooler_dissipation_w']:.0f}W",
+                    f"{adv['recommended_reversible_pl1_w']:.1f}W / {adv['recommended_reversible_pl2_w']:.1f}W",
+                    f"advisory_only={adv['advisory_only']}, writes={adv['live_actuator_writes']}",
+                )
+            )
+            + "</tr>"
+            for adv in rapl_advs
+        )
+        sections.append(
+            "<h2>RAPL Power-Limit &amp; Cooler Advisories</h2>"
+            "<table><thead><tr><th>Host</th><th>Severity</th><th>Code</th>"
+            "<th>PL1 / PL2</th><th>TDP / Cooler</th><th>Recommended Reversible PL1 / PL2</th>"
+            "<th>Safety</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>"
+        )
+    if ups_advs:
+        def _fmt_opt_num(val: Any, suffix: str) -> str:
+            return f"{val:.0f}{suffix}" if val is not None else "N/A"
+
+        rows = "".join(
+            "<tr>"
+            + "".join(
+                f'<td class="mono">{_esc(v)}</td>'
+                for v in (
+                    adv["ups_id"],
+                    adv["severity"],
+                    adv["code"],
+                    adv["ups_status"],
+                    f"wall={adv['on_wall_power']} batt={adv['on_battery']}",
+                    f"{_fmt_opt_num(adv['battery_charge_pct'], '%')} / {_fmt_opt_num(adv['load_pct'], '%')}",
+                    f"{_fmt_opt_num(adv['battery_runtime_s'], 's')} / {adv['battery_runtime_low_s']:.0f}s",
+                    adv["action_advisory"],
+                )
+            )
+            + "</tr>"
+            for adv in ups_advs
+        )
+        sections.append(
+            "<h2>UPS OL LB &amp; Aged-Battery Health Advisories</h2>"
+            "<table><thead><tr><th>UPS</th><th>Severity</th><th>Code</th>"
+            "<th>Status</th><th>Power Source</th><th>Charge / Load</th>"
+            "<th>Runtime / Low</th><th>Advisory</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>"
+        )
+    if not sections:
+        return ""
+    return "\n\n  ".join(sections) + "\n\n  "
+
+
 def render_html_report(report: AnalysisReport) -> str:
     """Render a completely self-contained, zero-network interactive HTML flight recorder report."""
     tl = report.timeline
@@ -1232,7 +1296,7 @@ th {{ background: var(--panel-alt); color: #cbd5e1; font-size: 0.76rem; text-tra
     {jobs_svg}
   </section>
 
-  {_render_power_incidents(report)}<h2>Reconstructed Causal Chain (Click Any Stage to Scrub)</h2>
+  {_render_power_incidents(report)}{_render_rapl_and_ups_battery_advisories(report)}<h2>Reconstructed Causal Chain (Click Any Stage to Scrub)</h2>
   <section class="card-grid">
     {"".join(causal_cards_html)}
   </section>

@@ -9,8 +9,22 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final
 
-from .schema import format_utc_timestamp
-from .timeline import DIRECT_STATES, AlignedSeries, AlignedTimeline, UpsAligned
+from .rapl_ups_detectors import (
+    RAPL_THERMAL_CODES,
+    SEVERITY_CRITICAL,
+    SEVERITY_WARNING,
+    UPS_BATTERY_HEALTH_CODES,
+    DetectorValidationError,
+    RaplBurstSample,
+    RaplHostProfile,
+    RaplThermalConfig,
+    UpsBatterySnapshot,
+    UpsOlLbConfig,
+    detect_rapl_thermal_anomalies,
+    detect_ups_ol_lb_and_degradation,
+)
+from .schema import SCHEMA_VERSION, FlightBundle, format_utc_timestamp, parse_utc_timestamp
+from .timeline import DIRECT_STATES, AlignedSeries, AlignedTimeline, UpsAligned, align_bundle
 
 POWER_INCIDENT_CODES: Final[tuple[str, ...]] = (
     "UPS_LOAD_SURGE_ABORT",
@@ -1251,6 +1265,291 @@ def _detect_power_thermal_coupling(
     return results, anomalies
 
 
+def _detect_rapl_uncapped_thermal_detailed(
+    tl: AlignedTimeline,
+) -> tuple[list[dict[str, Any]], list[Anomaly], int]:
+    """Evaluate BIOS/firmware RAPL power limits and active burst-to-throttle signatures."""
+    raw_limits = tl.bundle.metadata.get("rapl_limits")
+    if not isinstance(raw_limits, Mapping) or not raw_limits:
+        return [], [], 0
+
+    th = tl.bundle.thresholds
+    cfg = RaplThermalConfig(
+        max_pl1_tdp_ratio=th.rapl_max_pl1_tdp_ratio,
+        critical_pl1_tdp_ratio=th.rapl_critical_pl1_tdp_ratio,
+        critical_pl2_cooler_ratio=th.rapl_critical_pl2_cooler_ratio,
+        ramp_rate_c_per_s=th.rapl_burst_ramp_rate_c_per_s,
+        high_temp_c=th.rapl_burst_high_temp_c,
+        min_fan_pct=th.rapl_burst_min_fan_pct,
+        max_ramp_window_s=th.rapl_burst_max_window_s,
+    )
+
+    profiles: list[RaplHostProfile] = []
+    for host, lim in sorted(raw_limits.items()):
+        if not isinstance(host, str) or not host.strip() or not isinstance(lim, Mapping):
+            continue
+        pl1_w = _extract_valid_float(lim.get("pl1_w"), allow_zero=False)
+        pl2_w = _extract_valid_float(lim.get("pl2_w"), allow_zero=False)
+        rated_tdp_w = _extract_valid_float(lim.get("rated_tdp_w"), allow_zero=False)
+        cooler_w = _extract_valid_float(lim.get("cooler_dissipation_w"), allow_zero=False)
+        if pl1_w is None or pl2_w is None or rated_tdp_w is None or cooler_w is None:
+            continue
+
+        pkg_by_ep: dict[float, float] = {}
+        for rs in tl.bundle.rapl_power:
+            if rs.host != host or rs.quality not in DIRECT_STATES or not _in_window(tl, rs.epoch):
+                continue
+            pkg = _extract_valid_float(rs.pkg_watts)
+            if pkg is not None:
+                pkg_by_ep[rs.epoch] = max(pkg, pkg_by_ep.get(rs.epoch, pkg))
+        pkg_eps = sorted(pkg_by_ep)
+
+        burst_samples: list[RaplBurstSample] = []
+        for qs in tl.bundle.qbm_thermal:
+            if qs.host != host or qs.quality not in DIRECT_STATES or not _in_window(tl, qs.epoch):
+                continue
+            temp = _extract_valid_float(qs.temp_c, allow_negative=True)
+            if temp is None:
+                continue
+            fan_pct = _extract_valid_float(qs.fan_pct)
+            if fan_pct is None and qs.pwm1 is not None and 0 <= qs.pwm1 <= 255:
+                fan_pct = round(qs.pwm1 / 255.0 * 100.0, 2)
+            if fan_pct is None or fan_pct > 100.0:
+                continue
+            pos = bisect_left(pkg_eps, qs.epoch)
+            near = min(
+                pkg_eps[max(0, pos - 1) : pos + 1],
+                key=lambda ep: abs(ep - qs.epoch),
+                default=None,
+            )
+            if near is None or abs(near - qs.epoch) > th.rapl_thermal_max_skew_s:
+                continue
+            throt = _extract_valid_float(qs.throttles_delta) or 0.0
+            burst_samples.append(
+                RaplBurstSample(
+                    ts_utc=qs.ts,
+                    temp_c=temp,
+                    fan_pct=fan_pct,
+                    rapl_pkg_w=pkg_by_ep[near],
+                    throttles_delta=throt,
+                )
+            )
+
+        profiles.append(
+            RaplHostProfile(
+                host=host,
+                pl1_w=pl1_w,
+                pl2_w=pl2_w,
+                rated_tdp_w=rated_tdp_w,
+                cooler_dissipation_w=cooler_w,
+                samples=tuple(burst_samples),
+            )
+        )
+
+    findings = detect_rapl_thermal_anomalies(profiles, cfg)
+    advisories = [f.to_dict() for f in findings]
+    anomalies: list[Anomaly] = []
+    for f in findings:
+        f_dict = f.to_dict()
+        ts_utc = f.ts_utc or tl.bundle.window.start_utc
+        ep = (
+            parse_utc_timestamp(f.ts_utc, field_name="ts_utc")
+            if f.ts_utc is not None
+            else tl.bundle.window.start_epoch
+        )
+        anomalies.append(
+            Anomaly(
+                anomaly_id=f"rapl:{f.code.lower()}:{f.host}",
+                code=f.code,
+                severity=f.severity.lower(),
+                target=f.host,
+                ts_utc=ts_utc,
+                offset_s=_offset_at(tl, ep),
+                title=f.title,
+                detail=f.detail,
+                evidence={**f_dict["evidence"], "integrity_sha256": f.integrity_sha256},
+            )
+        )
+    return advisories, anomalies, len(profiles)
+
+
+def _detect_rapl_uncapped_thermal(
+    tl: AlignedTimeline,
+) -> tuple[list[dict[str, Any]], list[Anomaly]]:
+    advisories, anomalies, _ = _detect_rapl_uncapped_thermal_detailed(tl)
+    return advisories, anomalies
+
+
+def _detect_ups_ol_lb_and_aged_battery_detailed(
+    tl: AlignedTimeline,
+    *,
+    require_opt_in: bool = True,
+    fail_on_invalid_snapshot: bool = False,
+    allow_unlabelled_peer_comparison: bool = False,
+) -> tuple[list[dict[str, Any]], list[Anomaly], int, int]:
+    """Evaluate UPS OL LB runtime cliffs, OB LB power loss, and aged-battery degradation.
+
+    Returns ``(advisories, anomalies, snapshots_evaluated, rejected_invalid_samples)``.
+    """
+    raw_profiles_any = tl.bundle.metadata.get("ups_profiles")
+    raw_profiles: Mapping[str, Any] = (
+        raw_profiles_any if isinstance(raw_profiles_any, Mapping) else {}
+    )
+
+    # Always reject contradictory OL + OB statuses on direct, in-window, non-quarantined samples
+    # instead of silently dropping them, even when opt-in gating is enabled.
+    for uid, ut in sorted(tl.ups_tracks.items()):
+        for s in ut.raw_samples:
+            if s.quality not in DIRECT_STATES or not _in_window(tl, s.epoch):
+                continue
+            if s.runtime_quarantined or s.status is None:
+                continue
+            raw_tokens = s.status.upper().split()
+            if "OL" in raw_tokens and "OB" in raw_tokens:
+                raise DetectorValidationError(
+                    f"tracks.ups ({uid} @ {s.ts}): contradictory NUT status contains both "
+                    f"OL and OB ({s.status!r})"
+                )
+
+    if require_opt_in:
+        has_opt_in_signal = bool(raw_profiles)
+        if not has_opt_in_signal:
+            for ut in tl.ups_tracks.values():
+                for s in ut.raw_samples:
+                    if s.quality not in DIRECT_STATES or not _in_window(tl, s.epoch):
+                        continue
+                    if s.battery_runtime_low_s is not None or s.battery_mfr_date is not None:
+                        has_opt_in_signal = True
+                        break
+                    if s.status and "LB" in s.status.upper().split():
+                        has_opt_in_signal = True
+                        break
+                if has_opt_in_signal:
+                    break
+        if not has_opt_in_signal:
+            return [], [], 0, 0
+
+    th = tl.bundle.thresholds
+    cfg = UpsOlLbConfig(
+        default_battery_runtime_low_s=th.ups_ol_lb_runtime_low_s,
+        runtime_margin_s=th.ups_ol_lb_runtime_margin_s,
+        max_battery_age_years=th.ups_aged_battery_max_years,
+        max_degraded_peer_ratio=th.ups_degraded_peer_ratio,
+        max_degraded_nominal_ratio=th.ups_degraded_nominal_ratio,
+        critical_capacity_ratio=th.ups_critical_capacity_ratio,
+        full_charge_trap_pct=th.ups_full_charge_trap_pct,
+        min_charge_pct_for_capacity_check=th.ups_min_charge_pct_for_capacity,
+        min_load_pct_for_normalization=th.ups_min_load_pct_for_normalization,
+    )
+
+    snapshots: list[UpsBatterySnapshot] = []
+    rejected_invalid = 0
+    for uid, ut in sorted(tl.ups_tracks.items()):
+        prof_any = raw_profiles.get(uid)
+        prof: Mapping[str, Any] = prof_any if isinstance(prof_any, Mapping) else {}
+        prof_rt_low = _extract_valid_float(prof.get("battery_runtime_low_s"), allow_zero=False)
+        prof_nom_rt = _extract_valid_float(prof.get("nominal_runtime_s"), allow_zero=False)
+        prof_nom_load = _extract_valid_float(prof.get("nominal_load_pct"), allow_zero=False)
+        prof_nom_watts = _extract_valid_float(prof.get("nominal_watts"), allow_zero=False)
+        prof_mfr = prof.get("battery_mfr_date") if isinstance(prof.get("battery_mfr_date"), str) else None
+        prof_peer = prof.get("peer_group") if isinstance(prof.get("peer_group"), str) else None
+
+        for s in ut.raw_samples:
+            if s.quality not in DIRECT_STATES or not _in_window(tl, s.epoch):
+                continue
+            if s.runtime_quarantined or s.status is None:
+                continue
+            eff_rt_low = (
+                s.battery_runtime_low_s if s.battery_runtime_low_s is not None else prof_rt_low
+            )
+            eff_mfr = s.battery_mfr_date if s.battery_mfr_date is not None else prof_mfr
+            try:
+                snapshots.append(
+                    UpsBatterySnapshot(
+                        ups_id=uid,
+                        observed_utc=s.ts,
+                        ups_status=s.status,
+                        battery_charge_pct=s.battery_pct,
+                        battery_runtime_s=s.runtime_s,
+                        load_pct=s.load_pct,
+                        battery_runtime_low_s=eff_rt_low,
+                        nominal_runtime_s=prof_nom_rt,
+                        nominal_load_pct=prof_nom_load if prof_nom_load is not None else 100.0,
+                        battery_mfr_date=eff_mfr,
+                        peer_group=prof_peer,
+                        nominal_watts=prof_nom_watts,
+                    )
+                )
+            except DetectorValidationError:
+                if fail_on_invalid_snapshot:
+                    raise
+                rejected_invalid += 1
+                continue
+
+    if not snapshots:
+        return [], [], 0, rejected_invalid
+
+    findings = detect_ups_ol_lb_and_degradation(
+        snapshots,
+        cfg,
+        allow_unlabelled_peer_comparison=allow_unlabelled_peer_comparison,
+    )
+    advisories = [f.to_dict() for f in findings]
+    anomalies: list[Anomaly] = []
+    for f in findings:
+        f_dict = f.to_dict()
+        ep = parse_utc_timestamp(f.ts_utc, field_name="ts_utc")
+        anomalies.append(
+            Anomaly(
+                anomaly_id=f"ups_battery:{f.code.lower()}:{f.ups_id}",
+                code=f.code,
+                severity=f.severity.lower(),
+                target=f.ups_id,
+                ts_utc=f.ts_utc,
+                offset_s=_offset_at(tl, ep),
+                title=f.title,
+                detail=f.detail,
+                evidence={**f_dict["evidence"], "integrity_sha256": f.integrity_sha256},
+            )
+        )
+    return advisories, anomalies, len(snapshots), rejected_invalid
+
+
+def scan_bundle_rapl_ups(bundle: FlightBundle) -> dict[str, Any]:
+    """Run explicit RAPL & UPS ``OL LB`` / ``OB LB`` / aged-battery scan directly on a bundle.
+
+    Unlike legacy ``analyze_timeline`` (which keeps opt-in gating on older bundles), explicit
+    bundle scans evaluate every direct in-window non-quarantined UPS snapshot directly — including
+    rows omitting optional ``battery_pct``, ``load_pct``, or ``runtime_s`` fields — and fail
+    closed on contradictory or invalid snapshot fields.
+    """
+    tl = align_bundle(bundle)
+    rapl_advisories, _, rapl_hosts_scanned = _detect_rapl_uncapped_thermal_detailed(tl)
+    ups_advisories, _, ups_snapshots_scanned, _ = _detect_ups_ol_lb_and_aged_battery_detailed(
+        tl,
+        require_opt_in=False,
+        fail_on_invalid_snapshot=True,
+        allow_unlabelled_peer_comparison=True,
+    )
+    all_adv = [*rapl_advisories, *ups_advisories]
+    return {
+        "schema": SCHEMA_VERSION,
+        "incident_id": bundle.incident_id,
+        "advisory_only": True,
+        "live_actuator_writes": 0,
+        "summary": {
+            "rapl_hosts_scanned": rapl_hosts_scanned,
+            "ups_snapshots_scanned": ups_snapshots_scanned,
+            "total_findings": len(all_adv),
+            "critical_count": sum(1 for f in all_adv if f.get("severity") == SEVERITY_CRITICAL),
+            "warning_count": sum(1 for f in all_adv if f.get("severity") == SEVERITY_WARNING),
+            "codes": sorted({str(f["code"]) for f in all_adv}),
+        },
+        "rapl_findings": rapl_advisories,
+        "ups_findings": ups_advisories,
+    }
+
+
 def _build_causal_chain(
     tl: AlignedTimeline,
     anomalies: list[Anomaly],
@@ -1403,6 +1702,47 @@ def _build_causal_chain(
         )
         stage_num += 1
 
+    # RAPL uncapped-burst & cooler dissipation risks (advisory only).
+    rapl_risks = [a for a in anomalies if a.code in RAPL_THERMAL_CODES]
+    if rapl_risks:
+        earliest = min(rapl_risks, key=lambda a: (a.offset_s or 0, a.anomaly_id))
+        stages.append(
+            CausalStage(
+                stage_num=stage_num,
+                phase="RAPL_THERMAL_RISK",
+                severity="critical" if any(a.severity == "critical" for a in rapl_risks) else "warning",
+                ts_utc=earliest.ts_utc or tl.bundle.window.start_utc,
+                offset_s=earliest.offset_s or 0,
+                title="RAPL Uncapped-Burst & Cooler Dissipation Risk",
+                summary=(
+                    f"{len(rapl_risks)} advisory RAPL PL1/PL2 thermal finding(s) "
+                    "(advisory_only=True, live_actuator_writes=0)."
+                ),
+                evidence_bullets=tuple(a.detail for a in rapl_risks),
+            )
+        )
+        stage_num += 1
+
+    # UPS OL LB runtime cliff / OB LB / aged-battery health advisories.
+    ups_batt = [a for a in anomalies if a.code in UPS_BATTERY_HEALTH_CODES]
+    if ups_batt:
+        earliest = min(ups_batt, key=lambda a: (a.offset_s or 0, a.anomaly_id))
+        stages.append(
+            CausalStage(
+                stage_num=stage_num,
+                phase="UPS_BATTERY_HEALTH",
+                severity="critical" if any(a.severity == "critical" for a in ups_batt) else "warning",
+                ts_utc=earliest.ts_utc or tl.bundle.window.start_utc,
+                offset_s=earliest.offset_s or 0,
+                title="UPS OL LB Runtime-Cliff & Battery Health Advisory",
+                summary=(
+                    f"{len(ups_batt)} UPS OL LB / OB LB / aged-battery finding(s) in this window."
+                ),
+                evidence_bullets=tuple(a.detail for a in ups_batt),
+            )
+        )
+        stage_num += 1
+
     # Stage 4: Telemetry blindspot / UPS meter lag.
     if ups_lags:
         lagged = ups_lags[0]
@@ -1492,6 +1832,20 @@ def analyze_timeline(tl: AlignedTimeline) -> AnalysisReport:
     anomalies.extend(_detect_ups_runtime_cliffs(tl))
     coupling, coupling_anomalies = _detect_power_thermal_coupling(tl)
     anomalies.extend(coupling_anomalies)
+    rapl_advisories, rapl_anomalies = _detect_rapl_uncapped_thermal(tl)
+    anomalies.extend(rapl_anomalies)
+    (
+        ups_battery_advisories,
+        ups_battery_anomalies,
+        _,
+        ups_battery_rejected,
+    ) = _detect_ups_ol_lb_and_aged_battery_detailed(
+        tl,
+        require_opt_in=True,
+        fail_on_invalid_snapshot=False,
+        allow_unlabelled_peer_comparison=False,
+    )
+    anomalies.extend(ups_battery_anomalies)
 
     sev_order = {"critical": 0, "high": 1, "warning": 2, "info": 3}
     anomalies.sort(key=lambda a: (sev_order.get(a.severity, 9), a.offset_s or 0, a.anomaly_id))
@@ -1566,6 +1920,12 @@ def analyze_timeline(tl: AlignedTimeline) -> AnalysisReport:
 
     if coupling:
         summary_metrics["power_thermal_coupling"] = coupling
+    if rapl_advisories:
+        summary_metrics["rapl_thermal_advisories"] = rapl_advisories
+    if ups_battery_advisories:
+        summary_metrics["ups_battery_advisories"] = ups_battery_advisories
+    if ups_battery_rejected > 0:
+        summary_metrics["ups_battery_rejected_samples"] = ups_battery_rejected
 
     return AnalysisReport(
         timeline=tl,

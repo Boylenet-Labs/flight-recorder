@@ -8,9 +8,9 @@ import pathlib
 import re
 import sys
 from collections.abc import Sequence
-from typing import Final, NoReturn
+from typing import Any, Final, NoReturn
 
-from .anomalies import analyze_timeline
+from .anomalies import analyze_timeline, scan_bundle_rapl_ups
 from .audit_chain import (
     VALID_EVENT_TYPES,
     AuditChainError,
@@ -22,11 +22,22 @@ from .audit_chain import (
 )
 from .diff import diff_reports, format_diff_terminal
 from .html_renderer import render_html_report
+from .rapl_ups_detectors import (
+    SCAN_SCHEMA_VERSION,
+    DetectorIntegrityError,
+    DetectorValidationError,
+    format_rapl_ups_scan_terminal,
+    run_rapl_ups_scan,
+    sanitize_terminal_text,
+)
 from .schema import (
+    SCHEMA_VERSION,
     BundleValidationError,
     OpsecViolationError,
+    _reject_non_finite_constant,
     assert_opsec_clean,
     load_bundle,
+    parse_bundle,
 )
 from .terminal import render_terminal_report, report_to_json_dict
 from .timeline import align_bundle
@@ -267,6 +278,40 @@ def _build_parser() -> _RedactingArgumentParser:
         action="store_true",
         help="Emit machine-readable JSON verification report.",
     )
+
+    # scan-rapl-ups
+    p_scan = sub.add_parser(
+        "scan-rapl-ups",
+        help=(
+            "Run strictly advisory RAPL uncapped-burst thermal & UPS OL LB / "
+            "aged-battery detectors on a Flight Recorder bundle or standalone scan JSON."
+        ),
+    )
+    p_scan.add_argument(
+        "input_path",
+        type=pathlib.Path,
+        help="Path to Flight Recorder bundle JSON or standalone RAPL/UPS scan JSON.",
+    )
+    p_scan.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON scan report instead of terminal text.",
+    )
+    p_scan.add_argument(
+        "--fail-on-critical",
+        action="store_true",
+        help="Return exit code 1 if any CRITICAL RAPL or UPS finding is detected.",
+    )
+    p_scan.add_argument(
+        "--fail-on-warning",
+        action="store_true",
+        help="Return exit code 1 if any WARNING or CRITICAL RAPL or UPS finding is detected.",
+    )
+    p_scan.add_argument(
+        "--check-opsec",
+        action="store_true",
+        help="Fail closed (exit 2) if input contains Rule 116 / OPSEC violations.",
+    )
     return parser
 
 
@@ -412,9 +457,57 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(format_verification_terminal(audit_result), end="")
             return 0 if audit_result.valid else 1
 
+        if args.command == "scan-rapl-ups":
+            try:
+                raw_text = args.input_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise BundleValidationError(
+                    f"Unable to read scan input {args.input_path}: {exc}"
+                ) from exc
+            try:
+                decoded = json.loads(raw_text, parse_constant=_reject_non_finite_constant)
+            except (json.JSONDecodeError, RecursionError, ValueError) as exc:
+                raise BundleValidationError(
+                    f"Malformed JSON in {args.input_path}: {exc}"
+                ) from exc
+            if args.check_opsec:
+                assert_opsec_clean(decoded, label=args.input_path.name)
+            if not isinstance(decoded, dict):
+                raise DetectorValidationError("Scan input root must be a JSON object")
+
+            schema_id = decoded.get("schema")
+            scan_result: dict[str, Any]
+            if schema_id == SCHEMA_VERSION:
+                bundle = parse_bundle(decoded)
+                scan_result = scan_bundle_rapl_ups(bundle)
+            elif schema_id == SCAN_SCHEMA_VERSION:
+                scan_result = run_rapl_ups_scan(decoded)
+            else:
+                raise DetectorValidationError(
+                    f"Unsupported schema {schema_id!r}; expected "
+                    f"{SCHEMA_VERSION!r} or {SCAN_SCHEMA_VERSION!r}"
+                )
+
+            if args.json:
+                print(json.dumps(scan_result, indent=2, allow_nan=False))
+            else:
+                print(format_rapl_ups_scan_terminal(scan_result), end="")
+
+            summary_obj = scan_result["summary"]
+            if isinstance(summary_obj, dict):
+                crit_n = int(summary_obj.get("critical_count", 0))
+                total_n = int(summary_obj.get("total_findings", 0))
+                if args.fail_on_warning and total_n > 0:
+                    return 1
+                if args.fail_on_critical and crit_n > 0:
+                    return 1
+            return 0
+
     except (
         AuditChainError,
         BundleValidationError,
+        DetectorIntegrityError,
+        DetectorValidationError,
         OpsecViolationError,
         OSError,
         UnicodeError,
@@ -422,7 +515,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         RecursionError,
         ValueError,
     ) as exc:
-        print(f"ERROR: {exc}", file=sys.stderr)
+        print(f"ERROR: {sanitize_terminal_text(exc)}", file=sys.stderr)
         return 2
 
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

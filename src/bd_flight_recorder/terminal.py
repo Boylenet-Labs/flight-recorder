@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .anomalies import POWER_INCIDENT_CODES, AnalysisReport, ups_bank_summaries
+from .rapl_ups_detectors import sanitize_terminal_text
 from .timeline import AlignedPoint, AlignedSeries
 
 UNICODE_BLOCKS = "▁▂▃▄▅▆▇█"
@@ -104,7 +105,10 @@ def render_terminal_report(
     lines: list[str] = []
     bar = "=" * 98
     lines.append(bar)
-    lines.append(f"BOYLENET FLIGHT RECORDER | {bundle.incident_id} | {bundle.title}")
+    lines.append(
+        f"BOYLENET FLIGHT RECORDER | {sanitize_terminal_text(bundle.incident_id)} | "
+        f"{sanitize_terminal_text(bundle.title)}"
+    )
     lines.append(
         f"Window: {bundle.window.start_utc} -> {bundle.window.end_utc} "
         f"({int(bundle.window.duration_s)}s @ {bundle.window.step_s}s grid) | "
@@ -114,7 +118,7 @@ def render_terminal_report(
         f"WARN={sm['anomaly_counts']['warning']})"
     )
     if bundle.summary:
-        lines.append(f"Summary: {bundle.summary}")
+        lines.append(f"Summary: {sanitize_terminal_text(bundle.summary)}")
     lines.append(bar)
 
     # --- Multi-track Sparklines ---
@@ -148,7 +152,7 @@ def render_terminal_report(
     for uid, ut in sorted(tl.ups_tracks.items()):
         spark_rows.append(
             (
-                f"UPS {uid}",
+                f"UPS {sanitize_terminal_text(uid)}",
                 _series_spark(ut.realpower_watts, width=spark_width, ascii_only=ascii_only),
                 _fmt_range(ut.realpower_watts, ".1f"),
                 f"M/E={ut.realpower_watts.direct_count} I={ut.realpower_watts.interpolated_count} ?={ut.realpower_watts.missing_count}",
@@ -176,8 +180,9 @@ def render_terminal_report(
         )
         lines.append("  " + "-" * 92)
         for uid, m in sorted(report.ups_lag_metrics.items()):
+            safe_uid = sanitize_terminal_text(uid)
             if not m.telemetry_available:
-                lines.append(f"  {uid:<18} {'MISSING':<11} {'---':>7} {'---':>8} {'---':>7} {'---':>9} {'---':>8} {'---':>9} {'GAP':<10}")
+                lines.append(f"  {safe_uid:<18} {'MISSING':<11} {'---':>7} {'---':>8} {'---':>7} {'---':>9} {'---':>8} {'---':>9} {'GAP':<10}")
                 continue
             r0 = f"{m.r_zero:+.3f}" if m.r_zero is not None else "N/A"
             bl = f"{m.best_lag_s:+d}s" if m.best_lag_s is not None else "N/A"
@@ -191,7 +196,7 @@ def render_terminal_report(
             )
             flag = "LAG_ANOM" if m.lag_detected else "OK"
             lines.append(
-                f"  {uid:<18} {(m.realpower_source or 'measured'):<11} {r0:>7} {bl:>8} {br:>7} "
+                f"  {safe_uid:<18} {sanitize_terminal_text(m.realpower_source or 'measured'):<11} {r0:>7} {bl:>8} {br:>7} "
                 f"{dw:>9} {vs:>8} {sp:>9} {flag:<10}"
             )
 
@@ -214,12 +219,62 @@ def render_terminal_report(
                 }
             )
             lines.append(
-                f"  {bank.ups_id:<18} {load:>9} {watts:>8} {runtime:>11}  {', '.join(codes) or '-'}"
+                f"  {sanitize_terminal_text(bank.ups_id):<18} {load:>9} {watts:>8} {runtime:>11}  {', '.join(codes) or '-'}"
             )
         for c in coupling:
             lines.append(
-                f"  coupling {c['ups_id']} -> {c['host']}: {c['status']} "
+                f"  coupling {sanitize_terminal_text(c['ups_id'])} -> {sanitize_terminal_text(c['host'])}: {c['status']} "
                 f"(paired={c['paired_samples']} unsynchronized={c['rejected_unsynchronized']})"
+            )
+
+    # --- RAPL Power-Limit & Cooler Advisories (only when detected) ---
+    rapl_advs = sm.get("rapl_thermal_advisories", [])
+    if rapl_advs:
+        lines.append(
+            "\n[RAPL POWER-LIMIT & COOLER ADVISORIES (advisory_only=True, live_actuator_writes=0)]"
+        )
+        lines.append(
+            f"  {'Host':<14} {'Sev':<9} {'Code':<28} {'PL1/PL2':>13} {'TDP/Cooler':>13} {'Rec PL1/PL2':>13}"
+        )
+        for adv in rapl_advs:
+            cur_lim = f"{adv['pl1_w']:.0f}/{adv['pl2_w']:.0f}W"
+            rated = f"{adv['rated_tdp_w']:.0f}/{adv['cooler_dissipation_w']:.0f}W"
+            rec_lim = (
+                f"{adv['recommended_reversible_pl1_w']:.1f}/"
+                f"{adv['recommended_reversible_pl2_w']:.1f}W"
+            )
+            safe_host = sanitize_terminal_text(adv["host"])
+            safe_sev = sanitize_terminal_text(adv["severity"])
+            safe_code = sanitize_terminal_text(adv["code"])
+            lines.append(
+                f"  {safe_host:<14} {safe_sev:<9} {safe_code:<28} "
+                f"{cur_lim:>13} {rated:>13} {rec_lim:>13}"
+            )
+
+    # --- UPS OL LB & Aged-Battery Advisories (only when detected) ---
+    ups_advs = sm.get("ups_battery_advisories", [])
+    if ups_advs:
+        lines.append("\n[UPS OL LB & AGED-BATTERY ADVISORIES (advisory_only=True)]")
+        lines.append(
+            f"  {'UPS':<16} {'Sev':<9} {'Code':<28} {'State':<6} {'Chg/Load':>11} {'Rt/Low':>11}  Advisory"
+        )
+        for adv in ups_advs:
+            chg = adv["battery_charge_pct"]
+            ld = adv["load_pct"]
+            rt = adv["battery_runtime_s"]
+            chg_s = f"{chg:.0f}%" if chg is not None else "N/A"
+            ld_s = f"{ld:.0f}%" if ld is not None else "N/A"
+            rt_s = f"{rt:.0f}" if rt is not None else "N/A"
+            chg_ld = f"{chg_s}/{ld_s}"
+            rt_lo = f"{rt_s}/{adv['battery_runtime_low_s']:.0f}s"
+            safe_ups = sanitize_terminal_text(adv["ups_id"])
+            safe_sev = sanitize_terminal_text(adv["severity"])
+            safe_code = sanitize_terminal_text(adv["code"])
+            safe_state = sanitize_terminal_text(adv["power_source_state"])
+            safe_action = sanitize_terminal_text(adv["action_advisory"])
+            lines.append(
+                f"  {safe_ups:<16} {safe_sev:<9} {safe_code:<28} "
+                f"{safe_state:<6} {chg_ld:>11} {rt_lo:>11}  {safe_action}"
             )
 
     # --- Detected Anomalies ---
@@ -229,19 +284,21 @@ def render_terminal_report(
     else:
         for anom in report.anomalies:
             ts_part = f"@{anom.ts_utc} (t+{anom.offset_s}s)" if anom.ts_utc else ""
-            lines.append(f"  [{anom.severity.upper():<8}] {anom.code:<28} {anom.target:<24} {ts_part}")
-            lines.append(f"             {anom.detail}")
+            safe_target = sanitize_terminal_text(anom.target)
+            safe_detail = sanitize_terminal_text(anom.detail)
+            lines.append(f"  [{anom.severity.upper():<8}] {anom.code:<28} {safe_target:<24} {ts_part}")
+            lines.append(f"             {safe_detail}")
 
     # --- Reconstructed Causal Chain ---
     if report.causal_chain:
         lines.append(f"\n[RECONSTRUCTED CAUSAL CHAIN ({len(report.causal_chain)} STAGES)]")
         for st in report.causal_chain:
             lines.append(
-                f"  {st.stage_num}. [{st.phase} | {st.severity.upper()}] {st.ts_utc} (t+{st.offset_s}s) — {st.title}"
+                f"  {st.stage_num}. [{st.phase} | {st.severity.upper()}] {st.ts_utc} (t+{st.offset_s}s) — {sanitize_terminal_text(st.title)}"
             )
-            lines.append(f"     {st.summary}")
+            lines.append(f"     {sanitize_terminal_text(st.summary)}")
             for b in st.evidence_bullets:
-                lines.append(f"     * {b}")
+                lines.append(f"     * {sanitize_terminal_text(b)}")
 
     # --- Provenance ---
     if bundle.provenance:
@@ -249,7 +306,11 @@ def render_terminal_report(
         for pr in bundle.provenance:
             sha_str = f"sha256={pr.sha256[:12]}..." if pr.sha256 else "sha256=unhashed"
             cad_str = f"cadence={pr.cadence_s:.0f}s" if pr.cadence_s is not None else "cadence=event"
-            lines.append(f"  - {pr.source_id:<22} ({pr.kind:<12} | {cad_str:<13} | {sha_str}) -> {pr.logical_ref}")
+            lines.append(
+                f"  - {sanitize_terminal_text(pr.source_id):<22} "
+                f"({sanitize_terminal_text(pr.kind):<12} | {cad_str:<13} | {sha_str}) -> "
+                f"{sanitize_terminal_text(pr.logical_ref)}"
+            )
 
     # --- Aligned Second-by-Second Causal Table ---
     if include_table:
@@ -273,8 +334,8 @@ def render_terminal_report(
         hdr = (
             f"  {'t+s':>4} {'UTC':<9} {'MaxTemp':>8} {'HotHost':<9} {'AvgRPM':>7} "
             f"{'PSYS_W':>8} "
-            + (f"{u1_name[:8]:>8} " if u1_name else "")
-            + (f"{u2_name[:8]:>8} " if u2_name else "")
+            + (f"{sanitize_terminal_text(u1_name)[:8]:>8} " if u1_name else "")
+            + (f"{sanitize_terminal_text(u2_name)[:8]:>8} " if u2_name else "")
             + f"{'Jobs':>4}  Events"
         )
         lines.append(hdr)
@@ -287,13 +348,15 @@ def render_terminal_report(
                 continue
             utc_hms = tl.grid_utc[i][11:19]
             t_pt = tl.fleet_max_temp_c.points[i]
-            hot_h = tl.fleet_hot_host[i] or "---"
+            hot_h = sanitize_terminal_text(tl.fleet_hot_host[i]) if tl.fleet_hot_host[i] else "---"
             rpm_pt = tl.fleet_mean_rpm.points[i]
             psys_pt = tl.rapl_fleet_psys_w.points[i]
             u1_str = _fmt_point(tl.ups_tracks[u1_name].realpower_watts.points[i], ".0f", 8) if u1_name else ""
             u2_str = _fmt_point(tl.ups_tracks[u2_name].realpower_watts.points[i], ".0f", 8) if u2_name else ""
             jobs_n = tl.active_jobs_total[i]
-            ev_txt = "; ".join(f"[{e.severity.upper()}] {e.title}" for e in evs)
+            ev_txt = "; ".join(
+                f"[{e.severity.upper()}] {sanitize_terminal_text(e.title)}" for e in evs
+            )
             row = (
                 f"  {tl.grid_offsets_s[i]:>4d} {utc_hms:<9} "
                 f"{_fmt_point(t_pt, '.1f', 8)} {hot_h:<9} "

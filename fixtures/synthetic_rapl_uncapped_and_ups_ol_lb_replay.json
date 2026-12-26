@@ -1,0 +1,169 @@
+{
+  "schema": "boylenet.flight_recorder.bundle.v1",
+  "incident_id": "synthetic_rapl_uncapped_and_ups_ol_lb",
+  "title": "Synthetic Rack Telemetry: Uncapped RAPL Burst-to-Throttle & UPS OL LB Aged-Battery Cliff",
+  "summary": "100% synthetic bundle exercising RAPL PL2/PL1 cooler exceedance and active burst-to-throttle alongside subtle UPS OL LB (100% charge, 111s < 120s at 67% load on wall power) and aged-battery degradation.",
+  "window": {
+    "start_utc": "2026-12-26T00:00:00Z",
+    "end_utc": "2026-12-26T00:01:30Z",
+    "step_s": 1
+  },
+  "thresholds": {
+    "rapl_max_pl1_tdp_ratio": 1.25,
+    "rapl_burst_ramp_rate_c_per_s": 1.5,
+    "rapl_burst_high_temp_c": 85.0,
+    "rapl_burst_min_fan_pct": 95.0,
+    "ups_ol_lb_runtime_low_s": 120.0,
+    "ups_ol_lb_runtime_margin_s": 30.0,
+    "ups_aged_battery_max_years": 5.0
+  },
+  "provenance": [
+    {
+      "source_id": "synthetic_thermal_sensor",
+      "kind": "synthetic",
+      "logical_ref": "synthetic://rack/thermal",
+      "cadence_s": 15.0,
+      "notes": "100% synthetic thermal/fan telemetry; no real hardware."
+    },
+    {
+      "source_id": "synthetic_rapl_sensor",
+      "kind": "synthetic",
+      "logical_ref": "synthetic://rack/rapl",
+      "cadence_s": 15.0,
+      "notes": "100% synthetic RAPL power telemetry; no real hardware."
+    },
+    {
+      "source_id": "synthetic_nut_ups",
+      "kind": "synthetic",
+      "logical_ref": "synthetic://rack/ups",
+      "cadence_s": 15.0,
+      "notes": "100% synthetic NUT UPS telemetry; no real hardware."
+    }
+  ],
+  "tracks": {
+    "qbm_thermal": [
+      {"ts": "2026-12-26T00:00:00Z", "host": "host-01", "temp_c": 56.0, "fan_rpm": 3200.0, "fan_pct": 62.0, "pwm1": 158, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "host": "host-01", "temp_c": 91.0, "fan_rpm": 5500.0, "fan_pct": 98.0, "pwm1": 250, "pwm1_enable": 2, "throttles_delta": 6.0, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "host": "host-01", "temp_c": 88.0, "fan_rpm": 5550.0, "fan_pct": 99.0, "pwm1": 252, "pwm1_enable": 2, "throttles_delta": 2.0, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "host": "host-01", "temp_c": 68.0, "fan_rpm": 4200.0, "fan_pct": 75.0, "pwm1": 191, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "host": "host-01", "temp_c": 58.0, "fan_rpm": 3300.0, "fan_pct": 62.0, "pwm1": 158, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "host": "host-01", "temp_c": 56.0, "fan_rpm": 3200.0, "fan_pct": 60.0, "pwm1": 153, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "host": "host-01", "temp_c": 55.0, "fan_rpm": 3150.0, "fan_pct": 60.0, "pwm1": 153, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+
+      {"ts": "2026-12-26T00:00:00Z", "host": "host-02", "temp_c": 54.0, "fan_rpm": 2800.0, "fan_pct": 55.0, "pwm1": 140, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "host": "host-02", "temp_c": 64.0, "fan_rpm": 3600.0, "fan_pct": 70.0, "pwm1": 178, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "host": "host-02", "temp_c": 68.0, "fan_rpm": 3900.0, "fan_pct": 74.0, "pwm1": 189, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "host": "host-02", "temp_c": 62.0, "fan_rpm": 3400.0, "fan_pct": 66.0, "pwm1": 168, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "host": "host-02", "temp_c": 56.0, "fan_rpm": 2900.0, "fan_pct": 58.0, "pwm1": 148, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "host": "host-02", "temp_c": 55.0, "fan_rpm": 2850.0, "fan_pct": 56.0, "pwm1": 143, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "host": "host-02", "temp_c": 54.0, "fan_rpm": 2800.0, "fan_pct": 55.0, "pwm1": 140, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+
+      {"ts": "2026-12-26T00:00:00Z", "host": "host-03", "temp_c": 50.0, "fan_rpm": 2600.0, "fan_pct": 50.0, "pwm1": 128, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "host": "host-03", "temp_c": 64.0, "fan_rpm": 3400.0, "fan_pct": 65.0, "pwm1": 166, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "host": "host-03", "temp_c": 66.0, "fan_rpm": 3500.0, "fan_pct": 68.0, "pwm1": 173, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "host": "host-03", "temp_c": 58.0, "fan_rpm": 3000.0, "fan_pct": 58.0, "pwm1": 148, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "host": "host-03", "temp_c": 52.0, "fan_rpm": 2700.0, "fan_pct": 52.0, "pwm1": 133, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "host": "host-03", "temp_c": 51.0, "fan_rpm": 2650.0, "fan_pct": 50.0, "pwm1": 128, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "host": "host-03", "temp_c": 50.0, "fan_rpm": 2600.0, "fan_pct": 50.0, "pwm1": 128, "pwm1_enable": 2, "source": "synthetic_thermal_sensor", "quality": "measured"}
+    ],
+    "aux_sensors": [],
+    "rapl_power": [
+      {"ts": "2026-12-26T00:00:00Z", "host": "host-01", "pkg_watts": 22.0, "psys_watts": 45.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "host": "host-01", "pkg_watts": 148.0, "psys_watts": 190.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "host": "host-01", "pkg_watts": 132.0, "psys_watts": 170.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "host": "host-01", "pkg_watts": 55.0, "psys_watts": 82.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "host": "host-01", "pkg_watts": 26.0, "psys_watts": 48.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "host": "host-01", "pkg_watts": 22.0, "psys_watts": 45.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "host": "host-01", "pkg_watts": 21.0, "psys_watts": 44.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+
+      {"ts": "2026-12-26T00:00:00Z", "host": "host-02", "pkg_watts": 20.0, "psys_watts": 42.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "host": "host-02", "pkg_watts": 58.0, "psys_watts": 84.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "host": "host-02", "pkg_watts": 60.0, "psys_watts": 86.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "host": "host-02", "pkg_watts": 42.0, "psys_watts": 64.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "host": "host-02", "pkg_watts": 22.0, "psys_watts": 44.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "host": "host-02", "pkg_watts": 20.0, "psys_watts": 42.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "host": "host-02", "pkg_watts": 20.0, "psys_watts": 42.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+
+      {"ts": "2026-12-26T00:00:00Z", "host": "host-03", "pkg_watts": 18.0, "psys_watts": 40.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "host": "host-03", "pkg_watts": 60.0, "psys_watts": 85.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "host": "host-03", "pkg_watts": 62.0, "psys_watts": 87.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "host": "host-03", "pkg_watts": 40.0, "psys_watts": 62.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "host": "host-03", "pkg_watts": 20.0, "psys_watts": 42.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "host": "host-03", "pkg_watts": 19.0, "psys_watts": 41.0, "source": "synthetic_rapl_sensor", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "host": "host-03", "pkg_watts": 18.0, "psys_watts": 40.0, "source": "synthetic_rapl_sensor", "quality": "measured"}
+    ],
+    "ups": [
+      {"ts": "2026-12-26T00:00:00Z", "ups_id": "ups-rack-a", "realpower_watts": 540.0, "realpower_source": "measured", "load_pct": 60.0, "input_voltage": 119.5, "runtime_s": 660.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "ups_id": "ups-rack-a", "realpower_watts": 555.0, "realpower_source": "measured", "load_pct": 61.0, "input_voltage": 119.4, "runtime_s": 648.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "ups_id": "ups-rack-a", "realpower_watts": 550.0, "realpower_source": "measured", "load_pct": 60.0, "input_voltage": 119.5, "runtime_s": 660.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "ups_id": "ups-rack-a", "realpower_watts": 540.0, "realpower_source": "measured", "load_pct": 60.0, "input_voltage": 119.5, "runtime_s": 660.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "ups_id": "ups-rack-a", "realpower_watts": 535.0, "realpower_source": "measured", "load_pct": 59.0, "input_voltage": 119.6, "runtime_s": 670.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "ups_id": "ups-rack-a", "realpower_watts": 535.0, "realpower_source": "measured", "load_pct": 59.0, "input_voltage": 119.6, "runtime_s": 670.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "ups_id": "ups-rack-a", "realpower_watts": 535.0, "realpower_source": "measured", "load_pct": 59.0, "input_voltage": 119.6, "runtime_s": 670.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+
+      {"ts": "2026-12-26T00:00:00Z", "ups_id": "ups-rack-b", "realpower_watts": 480.0, "realpower_source": "measured", "load_pct": 54.0, "input_voltage": 119.5, "runtime_s": 152.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "ups_id": "ups-rack-b", "realpower_watts": 603.0, "realpower_source": "measured", "load_pct": 67.0, "input_voltage": 119.1, "runtime_s": 111.0, "status": "OL LB", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "ups_id": "ups-rack-b", "realpower_watts": 595.0, "realpower_source": "measured", "load_pct": 66.0, "input_voltage": 119.2, "runtime_s": 114.0, "status": "OL LB", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "ups_id": "ups-rack-b", "realpower_watts": 510.0, "realpower_source": "measured", "load_pct": 57.0, "input_voltage": 119.4, "runtime_s": 138.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "ups_id": "ups-rack-b", "realpower_watts": 475.0, "realpower_source": "measured", "load_pct": 53.0, "input_voltage": 119.5, "runtime_s": 156.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "ups_id": "ups-rack-b", "realpower_watts": 470.0, "realpower_source": "measured", "load_pct": 52.0, "input_voltage": 119.5, "runtime_s": 160.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "ups_id": "ups-rack-b", "realpower_watts": 470.0, "realpower_source": "measured", "load_pct": 52.0, "input_voltage": 119.5, "runtime_s": 160.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+
+      {"ts": "2026-12-26T00:00:00Z", "ups_id": "ups-rack-c", "realpower_watts": 495.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:15Z", "ups_id": "ups-rack-c", "realpower_watts": 500.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:30Z", "ups_id": "ups-rack-c", "realpower_watts": 500.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:00:45Z", "ups_id": "ups-rack-c", "realpower_watts": 495.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:00Z", "ups_id": "ups-rack-c", "realpower_watts": 495.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:15Z", "ups_id": "ups-rack-c", "realpower_watts": 495.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"},
+      {"ts": "2026-12-26T00:01:30Z", "ups_id": "ups-rack-c", "realpower_watts": 495.0, "realpower_source": "measured", "load_pct": 55.0, "input_voltage": 119.6, "runtime_s": 720.0, "status": "OL", "battery_pct": 100.0, "battery_runtime_low_s": 120.0, "source": "synthetic_nut_ups", "quality": "measured"}
+    ],
+    "runner_jobs": [],
+    "events": []
+  },
+  "metadata": {
+    "synthetic": true,
+    "rapl_limits": {
+      "host-01": {
+        "pl1_w": 180.0,
+        "pl2_w": 241.0,
+        "rated_tdp_w": 65.0,
+        "cooler_dissipation_w": 95.0
+      },
+      "host-02": {
+        "pl1_w": 65.0,
+        "pl2_w": 125.0,
+        "rated_tdp_w": 65.0,
+        "cooler_dissipation_w": 100.0
+      },
+      "host-03": {
+        "pl1_w": 65.0,
+        "pl2_w": 90.0,
+        "rated_tdp_w": 65.0,
+        "cooler_dissipation_w": 100.0
+      }
+    },
+    "ups_profiles": {
+      "ups-rack-a": {
+        "battery_runtime_low_s": 120.0,
+        "nominal_runtime_s": 600.0,
+        "nominal_load_pct": 50.0,
+        "battery_mfr_date": "2024-06-01",
+        "peer_group": "rack-1500va"
+      },
+      "ups-rack-b": {
+        "battery_runtime_low_s": 120.0,
+        "nominal_runtime_s": 600.0,
+        "nominal_load_pct": 50.0,
+        "battery_mfr_date": "2020-02-15",
+        "peer_group": "rack-1500va"
+      },
+      "ups-rack-c": {
+        "battery_runtime_low_s": 120.0,
+        "nominal_runtime_s": 600.0,
+        "nominal_load_pct": 50.0,
+        "battery_mfr_date": "2024-01-10",
+        "peer_group": "rack-1500va"
+      }
+    }
+  }
+}
