@@ -8,7 +8,7 @@ import pathlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Final
 
 SCHEMA_VERSION: Final[str] = "boylenet.flight_recorder.bundle.v1"
@@ -25,6 +25,7 @@ _MAX_JSON_DEPTH: Final[int] = 64
 _MAX_SAFE_FLOAT: Final[float] = 1e15
 _MAX_SAFE_INT: Final[int] = 10**12
 _SURROGATE_RE: Final[re.Pattern[str]] = re.compile(r"[\ud800-\udfff]")
+_MFR_DATE_RE: Final[re.Pattern[str]] = re.compile(r"\A(\d{4})([-/.])(\d{2})\2(\d{2})\Z")
 
 
 class BundleValidationError(ValueError):
@@ -352,6 +353,23 @@ class ThresholdConfig:
     ups_couple_min_temp_rise_c: float = 10.0
     ups_couple_max_skew_s: float = 5.0
     ups_couple_max_window_s: float = 60.0
+    rapl_max_pl1_tdp_ratio: float = 1.25
+    rapl_critical_pl1_tdp_ratio: float = 1.75
+    rapl_critical_pl2_cooler_ratio: float = 1.50
+    rapl_burst_ramp_rate_c_per_s: float = 1.5
+    rapl_burst_high_temp_c: float = 85.0
+    rapl_burst_min_fan_pct: float = 95.0
+    rapl_burst_max_window_s: float = 60.0
+    rapl_thermal_max_skew_s: float = 5.0
+    ups_ol_lb_runtime_low_s: float = 120.0
+    ups_ol_lb_runtime_margin_s: float = 30.0
+    ups_aged_battery_max_years: float = 5.0
+    ups_degraded_peer_ratio: float = 0.50
+    ups_degraded_nominal_ratio: float = 0.50
+    ups_critical_capacity_ratio: float = 0.30
+    ups_full_charge_trap_pct: float = 95.0
+    ups_min_charge_pct_for_capacity: float = 90.0
+    ups_min_load_pct_for_normalization: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -379,6 +397,7 @@ class QbmThermalSample:
     source: str
     quality: str = "measured"
     sensor_channel: str = "primary"
+    fan_pct: float | None = None
 
 
 @dataclass(frozen=True)
@@ -422,6 +441,8 @@ class UpsSample:
     quality: str = "measured"
     runtime_quarantined: bool = False
     runtime_raw_s: float | None = None
+    battery_runtime_low_s: float | None = None
+    battery_mfr_date: str | None = None
 
 
 @dataclass(frozen=True)
@@ -515,6 +536,59 @@ def _parse_thresholds(raw: Any) -> ThresholdConfig:
     if drop_frac > 1.0:
         raise BundleValidationError(f"thresholds.ups_runtime_drop_frac: must be <= 1, got {drop_frac}")
 
+    rapl_max_pl1_tdp_ratio = _positive("rapl_max_pl1_tdp_ratio", defaults.rapl_max_pl1_tdp_ratio)
+    rapl_critical_pl1_tdp_ratio = _positive(
+        "rapl_critical_pl1_tdp_ratio", defaults.rapl_critical_pl1_tdp_ratio
+    )
+    if rapl_critical_pl1_tdp_ratio < rapl_max_pl1_tdp_ratio:
+        raise BundleValidationError(
+            "thresholds.rapl_critical_pl1_tdp_ratio: must be >= rapl_max_pl1_tdp_ratio"
+        )
+    rapl_critical_pl2_cooler_ratio = _positive(
+        "rapl_critical_pl2_cooler_ratio", defaults.rapl_critical_pl2_cooler_ratio
+    )
+    if rapl_critical_pl2_cooler_ratio < 1.0:
+        raise BundleValidationError("thresholds.rapl_critical_pl2_cooler_ratio: must be >= 1.0")
+    rapl_burst_high_temp_c = _positive("rapl_burst_high_temp_c", defaults.rapl_burst_high_temp_c)
+    if rapl_burst_high_temp_c > 150.0:
+        raise BundleValidationError("thresholds.rapl_burst_high_temp_c: must be <= 150.0")
+    rapl_burst_min_fan_pct = _flt("rapl_burst_min_fan_pct", defaults.rapl_burst_min_fan_pct)
+    if rapl_burst_min_fan_pct > 100.0:
+        raise BundleValidationError("thresholds.rapl_burst_min_fan_pct: must be <= 100.0")
+
+    ups_degraded_peer_ratio = _positive("ups_degraded_peer_ratio", defaults.ups_degraded_peer_ratio)
+    if ups_degraded_peer_ratio > 0.99:
+        raise BundleValidationError("thresholds.ups_degraded_peer_ratio: must be <= 0.99")
+    ups_degraded_nominal_ratio = _positive(
+        "ups_degraded_nominal_ratio", defaults.ups_degraded_nominal_ratio
+    )
+    if ups_degraded_nominal_ratio > 0.99:
+        raise BundleValidationError("thresholds.ups_degraded_nominal_ratio: must be <= 0.99")
+    ups_critical_capacity_ratio = _positive(
+        "ups_critical_capacity_ratio", defaults.ups_critical_capacity_ratio
+    )
+    if ups_critical_capacity_ratio > min(ups_degraded_peer_ratio, ups_degraded_nominal_ratio):
+        raise BundleValidationError(
+            "thresholds.ups_critical_capacity_ratio: must be <= min(peer, nominal) ratios"
+        )
+    ups_full_charge_trap_pct = _positive(
+        "ups_full_charge_trap_pct", defaults.ups_full_charge_trap_pct
+    )
+    if ups_full_charge_trap_pct > 100.0:
+        raise BundleValidationError("thresholds.ups_full_charge_trap_pct: must be <= 100.0")
+    ups_min_charge_pct_for_capacity = _positive(
+        "ups_min_charge_pct_for_capacity", defaults.ups_min_charge_pct_for_capacity
+    )
+    if ups_min_charge_pct_for_capacity > 100.0:
+        raise BundleValidationError("thresholds.ups_min_charge_pct_for_capacity: must be <= 100.0")
+    ups_min_load_pct_for_normalization = _positive(
+        "ups_min_load_pct_for_normalization", defaults.ups_min_load_pct_for_normalization
+    )
+    if ups_min_load_pct_for_normalization > 100.0:
+        raise BundleValidationError(
+            "thresholds.ups_min_load_pct_for_normalization: must be <= 100.0"
+        )
+
     return ThresholdConfig(
         temp_breach_c=_flt("temp_breach_c", defaults.temp_breach_c),
         kill_sla_s=_flt("kill_sla_s", defaults.kill_sla_s, strictly_positive=True),
@@ -560,7 +634,102 @@ def _parse_thresholds(raw: Any) -> ThresholdConfig:
         ups_couple_max_window_s=_positive(
             "ups_couple_max_window_s", defaults.ups_couple_max_window_s
         ),
+        rapl_max_pl1_tdp_ratio=rapl_max_pl1_tdp_ratio,
+        rapl_critical_pl1_tdp_ratio=rapl_critical_pl1_tdp_ratio,
+        rapl_critical_pl2_cooler_ratio=rapl_critical_pl2_cooler_ratio,
+        rapl_burst_ramp_rate_c_per_s=_positive(
+            "rapl_burst_ramp_rate_c_per_s", defaults.rapl_burst_ramp_rate_c_per_s
+        ),
+        rapl_burst_high_temp_c=rapl_burst_high_temp_c,
+        rapl_burst_min_fan_pct=rapl_burst_min_fan_pct,
+        rapl_burst_max_window_s=_positive(
+            "rapl_burst_max_window_s", defaults.rapl_burst_max_window_s
+        ),
+        rapl_thermal_max_skew_s=_flt(
+            "rapl_thermal_max_skew_s", defaults.rapl_thermal_max_skew_s
+        ),
+        ups_ol_lb_runtime_low_s=_positive(
+            "ups_ol_lb_runtime_low_s", defaults.ups_ol_lb_runtime_low_s
+        ),
+        ups_ol_lb_runtime_margin_s=_flt(
+            "ups_ol_lb_runtime_margin_s", defaults.ups_ol_lb_runtime_margin_s
+        ),
+        ups_aged_battery_max_years=_positive(
+            "ups_aged_battery_max_years", defaults.ups_aged_battery_max_years
+        ),
+        ups_degraded_peer_ratio=ups_degraded_peer_ratio,
+        ups_degraded_nominal_ratio=ups_degraded_nominal_ratio,
+        ups_critical_capacity_ratio=ups_critical_capacity_ratio,
+        ups_full_charge_trap_pct=ups_full_charge_trap_pct,
+        ups_min_charge_pct_for_capacity=ups_min_charge_pct_for_capacity,
+        ups_min_load_pct_for_normalization=ups_min_load_pct_for_normalization,
     )
+
+
+def _validate_mfr_date_str(value: str, *, ctx: str, observed_epoch: float | None = None) -> str:
+    match = _MFR_DATE_RE.match(value)
+    if match is None or match.group(2) not in {"-", "/"}:
+        raise BundleValidationError(f"{ctx}: expected YYYY-MM-DD or YYYY/MM/DD date, got {value!r}")
+    year, month, day = int(match.group(1)), int(match.group(3)), int(match.group(4))
+    if year < 1970:
+        raise BundleValidationError(f"{ctx}: year {year} precedes minimum supported year 1970")
+    try:
+        parsed = date(year, month, day)
+    except ValueError as exc:
+        raise BundleValidationError(f"{ctx}: invalid calendar date {value!r}") from exc
+    if observed_epoch is not None:
+        obs_date = datetime.fromtimestamp(observed_epoch, tz=UTC).date()
+        if parsed > obs_date:
+            raise BundleValidationError(
+                f"{ctx}: manufacture date {parsed.isoformat()} is after {obs_date.isoformat()}"
+            )
+    return parsed.isoformat()
+
+
+def _validate_rapl_limits(raw: Any) -> None:
+    """``metadata.rapl_limits`` maps each host to BIOS/firmware PL1/PL2 & thermal ratings."""
+    if not isinstance(raw, Mapping):
+        raise BundleValidationError("bundle.metadata.rapl_limits: expected object")
+    for host, cfg in raw.items():
+        if not isinstance(host, str) or not host.strip():
+            raise BundleValidationError("bundle.metadata.rapl_limits: host key must be non-empty")
+        ctx = f"bundle.metadata.rapl_limits.{host}"
+        if not isinstance(cfg, Mapping):
+            raise BundleValidationError(f"{ctx}: expected object")
+        for key in ("pl1_w", "pl2_w", "rated_tdp_w", "cooler_dissipation_w"):
+            val = _opt_float(cfg, key, ctx=ctx, allow_negative=False)
+            if val is None or val <= 0.0:
+                raise BundleValidationError(f"{ctx}.{key}: expected positive number")
+
+
+def _validate_ups_profiles(raw: Any, *, window_end_epoch: float) -> None:
+    """``metadata.ups_profiles`` maps each UPS id to optional battery/runtime metadata."""
+    if not isinstance(raw, Mapping):
+        raise BundleValidationError("bundle.metadata.ups_profiles: expected object")
+    for ups_id, prof in raw.items():
+        if not isinstance(ups_id, str) or not ups_id.strip():
+            raise BundleValidationError("bundle.metadata.ups_profiles: ups_id must be non-empty")
+        ctx = f"bundle.metadata.ups_profiles.{ups_id}"
+        if not isinstance(prof, Mapping):
+            raise BundleValidationError(f"{ctx}: expected object")
+        rt_low = _opt_float(prof, "battery_runtime_low_s", ctx=ctx, allow_negative=False)
+        if rt_low is not None and rt_low <= 0.0:
+            raise BundleValidationError(f"{ctx}.battery_runtime_low_s: must be > 0")
+        nom_rt = _opt_float(prof, "nominal_runtime_s", ctx=ctx, allow_negative=False)
+        if nom_rt is not None and nom_rt <= 0.0:
+            raise BundleValidationError(f"{ctx}.nominal_runtime_s: must be > 0")
+        nom_load = _opt_float(prof, "nominal_load_pct", ctx=ctx, allow_negative=False)
+        if nom_load is not None and (nom_load <= 0.0 or nom_load > 100.0):
+            raise BundleValidationError(f"{ctx}.nominal_load_pct: must be in (0, 100]")
+        nom_watts = _opt_float(prof, "nominal_watts", ctx=ctx, allow_negative=False)
+        if nom_watts is not None and nom_watts <= 0.0:
+            raise BundleValidationError(f"{ctx}.nominal_watts: must be > 0")
+        mfr_date = _opt_str(prof, "battery_mfr_date", ctx=ctx)
+        if mfr_date is not None:
+            _validate_mfr_date_str(
+                mfr_date, ctx=f"{ctx}.battery_mfr_date", observed_epoch=window_end_epoch
+            )
+        _opt_str(prof, "peer_group", ctx=ctx)
 
 
 def _validate_ups_hosts(raw: Any) -> None:
@@ -662,6 +831,9 @@ def parse_bundle(data: Any) -> FlightBundle:
             raise BundleValidationError(f"{ctx}: expected object")
         ts = _req_str(item, "ts", ctx=ctx)
         epoch = parse_utc_timestamp(ts, field_name=f"{ctx}.ts")
+        fan_pct = _opt_float(item, "fan_pct", ctx=ctx, allow_negative=False)
+        if fan_pct is not None and fan_pct > 100.0:
+            raise BundleValidationError(f"{ctx}.fan_pct: must be <= 100.0, got {fan_pct}")
         qbm_thermal.append(
             QbmThermalSample(
                 ts=format_utc_timestamp(epoch),
@@ -678,6 +850,7 @@ def parse_bundle(data: Any) -> FlightBundle:
                 quality=_validate_quality(item, ctx=ctx),
                 sensor_channel=_opt_str(item, "sensor_channel", ctx=ctx, default="primary")
                 or "primary",
+                fan_pct=fan_pct,
             )
         )
 
@@ -743,6 +916,17 @@ def parse_bundle(data: Any) -> FlightBundle:
         rt_quar = item.get("runtime_quarantined", False)
         if not isinstance(rt_quar, bool):
             raise BundleValidationError(f"{ctx}.runtime_quarantined: expected bool")
+        rt_low = _opt_float(item, "battery_runtime_low_s", ctx=ctx, allow_negative=False)
+        if rt_low is not None and rt_low <= 0.0:
+            raise BundleValidationError(f"{ctx}.battery_runtime_low_s: must be > 0, got {rt_low}")
+        mfr_date_raw = _opt_str(item, "battery_mfr_date", ctx=ctx)
+        mfr_date = (
+            _validate_mfr_date_str(
+                mfr_date_raw, ctx=f"{ctx}.battery_mfr_date", observed_epoch=epoch
+            )
+            if mfr_date_raw is not None
+            else None
+        )
         ups_samples.append(
             UpsSample(
                 ts=format_utc_timestamp(epoch),
@@ -760,6 +944,8 @@ def parse_bundle(data: Any) -> FlightBundle:
                 quality=_validate_quality(item, ctx=ctx),
                 runtime_quarantined=rt_quar,
                 runtime_raw_s=_opt_float(item, "runtime_raw_s", ctx=ctx, allow_negative=False),
+                battery_runtime_low_s=rt_low,
+                battery_mfr_date=mfr_date,
             )
         )
 
@@ -860,6 +1046,10 @@ def parse_bundle(data: Any) -> FlightBundle:
         raise BundleValidationError("bundle.metadata: expected object")
     if "ups_hosts" in raw_meta:
         _validate_ups_hosts(raw_meta["ups_hosts"])
+    if "rapl_limits" in raw_meta:
+        _validate_rapl_limits(raw_meta["rapl_limits"])
+    if "ups_profiles" in raw_meta:
+        _validate_ups_profiles(raw_meta["ups_profiles"], window_end_epoch=window.end_epoch)
 
     return FlightBundle(
         schema=schema,

@@ -1,0 +1,119 @@
+{
+  "schema": "boylenet.flight_recorder.rapl_ups_scan.v1",
+  "rapl_config": {
+    "max_pl1_tdp_ratio": 1.25,
+    "ramp_rate_c_per_s": 1.5,
+    "high_temp_c": 85.0,
+    "min_fan_pct": 95.0
+  },
+  "ups_config": {
+    "default_battery_runtime_low_s": 120.0,
+    "runtime_margin_s": 30.0,
+    "max_battery_age_years": 5.0
+  },
+  "rapl_hosts": [
+    {
+      "host": "host-01",
+      "pl1_w": 180.0,
+      "pl2_w": 241.0,
+      "rated_tdp_w": 65.0,
+      "cooler_dissipation_w": 95.0,
+      "samples": [
+        {
+          "ts_utc": "2026-12-26T00:00:00Z",
+          "temp_c": 56.0,
+          "fan_pct": 62.0,
+          "rapl_pkg_w": 24.0
+        },
+        {
+          "ts_utc": "2026-12-26T00:00:15Z",
+          "temp_c": 91.0,
+          "fan_pct": 98.0,
+          "rapl_pkg_w": 148.0,
+          "throttles_delta": 6.0
+        }
+      ]
+    },
+    {
+      "host": "host-02",
+      "pl1_w": 65.0,
+      "pl2_w": 125.0,
+      "rated_tdp_w": 65.0,
+      "cooler_dissipation_w": 100.0,
+      "samples": [
+        {
+          "ts_utc": "2026-12-26T00:00:00Z",
+          "temp_c": 54.0,
+          "fan_pct": 55.0,
+          "rapl_pkg_w": 20.0
+        },
+        {
+          "ts_utc": "2026-12-26T00:00:15Z",
+          "temp_c": 66.0,
+          "fan_pct": 70.0,
+          "rapl_pkg_w": 58.0
+        }
+      ]
+    },
+    {
+      "host": "host-03",
+      "pl1_w": 65.0,
+      "pl2_w": 90.0,
+      "rated_tdp_w": 65.0,
+      "cooler_dissipation_w": 100.0,
+      "samples": [
+        {
+          "ts_utc": "2026-12-26T00:00:00Z",
+          "temp_c": 50.0,
+          "fan_pct": 50.0,
+          "rapl_pkg_w": 18.0
+        },
+        {
+          "ts_utc": "2026-12-26T00:00:15Z",
+          "temp_c": 64.0,
+          "fan_pct": 65.0,
+          "rapl_pkg_w": 60.0
+        }
+      ]
+    }
+  ],
+  "ups_snapshots": [
+    {
+      "ups_id": "ups-rack-a",
+      "observed_utc": "2026-12-26T00:00:15Z",
+      "ups_status": "OL",
+      "battery_charge_pct": 100.0,
+      "battery_runtime_s": 660.0,
+      "battery_runtime_low_s": 120.0,
+      "load_pct": 60.0,
+      "nominal_runtime_s": 600.0,
+      "nominal_load_pct": 50.0,
+      "battery_mfr_date": "2024-06-01",
+      "peer_group": "rack-1500va"
+    },
+    {
+      "ups_id": "ups-rack-b",
+      "observed_utc": "2026-12-26T00:00:15Z",
+      "ups_status": "OL LB",
+      "battery_charge_pct": 100.0,
+      "battery_runtime_s": 111.0,
+      "battery_runtime_low_s": 120.0,
+      "load_pct": 67.0,
+      "nominal_runtime_s": 600.0,
+      "nominal_load_pct": 50.0,
+      "battery_mfr_date": "2020-02-15",
+      "peer_group": "rack-1500va"
+    },
+    {
+      "ups_id": "ups-rack-d",
+      "observed_utc": "2026-12-26T00:00:15Z",
+      "ups_status": "OB LB",
+      "battery_charge_pct": 18.0,
+      "battery_runtime_s": 48.0,
+      "battery_runtime_low_s": 120.0,
+      "load_pct": 58.0,
+      "battery_mfr_date": "2024-03-01",
+      "peer_group": "rack-1500va"
+    }
+  ]
+}
